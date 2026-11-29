@@ -45,7 +45,7 @@ public sealed class CoordinatorOwnershipApiTests : IClassFixture<ApiHttpTests.Ap
         request.TransitionTo(JobStatus.QuoteDraft, owner.Id);
         request.TransitionTo(JobStatus.QuoteSent, owner.Id);
         request.TransitionTo(JobStatus.Unassigned, owner.Id);
-        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), owner.Id, clientName: request.ClientName);
+        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), owner.Id, clientName: request.ClientName, requestNumber: "TEST/1/2026 rev01");
         quote.SetDraftDetails([QuoteItem.Create(Guid.NewGuid(), "Crane", 1, 100_000, "Per Visit", "Crane inspection")], null, null);
         quote.Send();
         quote.RecordClientDecision(QuoteStatus.Accepted);

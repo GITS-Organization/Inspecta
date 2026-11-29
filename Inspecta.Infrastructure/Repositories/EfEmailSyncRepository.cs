@@ -184,6 +184,7 @@ public sealed class EfEmailSyncRepository(
             request.ClientName == string.Empty &&
             request.Location == string.Empty &&
             request.ClientId == null &&
+            request.ManDayDays == null &&
             request.InspectorId == null &&
             !request.Items.Any() &&
             !request.Certificates.Any() &&

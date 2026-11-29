@@ -149,7 +149,7 @@ public sealed class CrossTenantApiTests : IClassFixture<ApiHttpTests.Api>
     {
         var coordinator = api.AddUser($"quotes-coordinator-{Next()}@example.com", UserRole.Coordinator, api.ManagerA);
         var request = InspectionRequest.Create($"{Marker} client {Next()}", "Cairo", null, [RequestItem.Create("Mobile crane", 1)], coordinator.Id, managerId: api.ManagerA);
-        var quote = Quote.Create(request.Id, 1, 150_000, DateTimeOffset.UtcNow.AddDays(10), coordinator.Id);
+        var quote = Quote.Create(request.Id, 1, 150_000, DateTimeOffset.UtcNow.AddDays(10), coordinator.Id, requestNumber: "TEST/1/2026 rev01");
         api.SeedAs(db =>
         {
             db.Requests.Add(request);

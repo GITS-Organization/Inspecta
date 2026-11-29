@@ -139,7 +139,8 @@ public sealed class InspectionRequestService(
         string? emailPreview,
         CancellationToken cancellationToken)
     {
-        if (request.Items.Count == 0) throw new ArgumentException("At least one request item is required.");
+        var items = request.Items ?? [];
+        if (items.Count == 0 && request.ManDayDays is not > 0) throw new ArgumentException("Add at least one machine or a man day.");
         if (request.ClientId is Guid clientId)
         {
             if (!await requestRepository.ClientExistsAsync(clientId, cancellationToken))
@@ -165,7 +166,7 @@ public sealed class InspectionRequestService(
             request.ClientName,
             request.Location,
             request.ClientId,
-            request.Items.Select(CreateItem),
+            items.Select(CreateItem),
             coordinatorId,
             subject: request.Subject,
             emailThreadId: request.EmailThreadId,
@@ -174,7 +175,8 @@ public sealed class InspectionRequestService(
             source: source,
             emailFrom: emailFrom,
             emailPreview: emailPreview,
-            managerId: managerId);
+            managerId: managerId,
+            manDayDays: request.ManDayDays);
         if (managerId is Guid companyForReviewer)
             await UseReviewerAsync(aggregate, companyForReviewer, request.ReviewerId, cancellationToken);
         await requestRepository.AddAsync(aggregate, cancellationToken);

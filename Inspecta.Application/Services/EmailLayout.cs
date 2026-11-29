@@ -19,14 +19,15 @@ public sealed record QuotedEmail(string? From, DateTimeOffset? At, string? To, s
 public sealed record LaidOutEmail(string Text, string Html, IReadOnlyList<EmailAttachment> InlineImages);
 
 /// <summary>
-/// The look of the emails Inspecta sends: the coordinator's text, then the signature (company logo, name, job title, phone, email,
-/// address, website), then the email being answered. The coordinator edits only the text; the rest is added when the email goes out.
+/// The look of the emails Inspecta sends, in the company's email standard (Times New Roman, 13 pt, black): the coordinator's text, then the
+/// signature (the company logo beside the name, job title, company, phone, email, addresses and website, then the company's values), then the
+/// email being answered. The coordinator edits only the text; the rest is added when the email goes out.
 /// </summary>
 public static class EmailLayout
 {
     public const string LogoContentId = "inspecta-logo";
     private const int MaxQuotedLength = 3000;
-    private const string Green = "#3FA14D";
+    private const string Font = "font-family:'Times New Roman',Times,serif;font-size:13pt;color:#000000";
 
     /// <summary>The job title printed under the name, from the person's role.</summary>
     public static string? JobTitleOf(UserRole role) => role switch
@@ -46,7 +47,9 @@ public static class EmailLayout
         string bodyText, EmailSignatureInfo? signature, QuotedEmail? original, string? logoSource = null, (string Text, string Html)? appendix = null)
     {
         var text = new StringBuilder(bodyText.TrimEnd());
-        var html = new StringBuilder(CertificateDeliveryService.PlainTextToHtml(bodyText.TrimEnd()));
+        // A signed email is written in the company's standard font; one without a signature stays exactly as it always was.
+        var html = new StringBuilder(signature is null ? string.Empty : $"<div style=\"{Font};line-height:1.4\">");
+        html.Append(CertificateDeliveryService.PlainTextToHtml(bodyText.TrimEnd()));
         var images = new List<EmailAttachment>();
         if (appendix is { } block)
         {
@@ -71,6 +74,7 @@ public static class EmailLayout
             html.Append(QuotedHtml(original));
         }
 
+        if (signature is not null) html.Append("</div>");
         return new LaidOutEmail(text.ToString() + Environment.NewLine, html.ToString(), images);
     }
 
@@ -130,52 +134,80 @@ public static class EmailLayout
         return new QuotedEmail(from, source.SentAt ?? source.ReceivedAt, Names(source.GetToAddresses()), Names(source.GetCcAddresses()), source.Subject, body);
     }
 
-    // "Hager Samy" signs as "H.Samy".
-    public static string ShortName(string fullName)
-    {
-        var words = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Where(word => !word.Equals("Eng.", StringComparison.OrdinalIgnoreCase) && !word.Equals("Eng", StringComparison.OrdinalIgnoreCase))
-            .ToArray();
-        return words.Length < 2 ? string.Join(' ', words) : $"{char.ToUpperInvariant(words[0][0])}.{words[^1]}";
-    }
-
     private static string SignatureText(EmailSignatureInfo signature)
     {
-        var lines = new List<string> { "With Appreciation,", ShortName(signature.Name), string.Empty, signature.Name };
+        var branding = signature.Branding;
+        var lines = new List<string> { signature.Name };
         if (!string.IsNullOrWhiteSpace(signature.JobTitle)) lines.Add(signature.JobTitle);
+        lines.Add(branding.CompanyName);
         if (!string.IsNullOrWhiteSpace(signature.Phone)) lines.Add("Tel: " + signature.Phone);
         lines.Add("Email: " + signature.Email);
-        if (!string.IsNullOrWhiteSpace(signature.Branding.Address)) lines.Add(signature.Branding.Address);
-        lines.Add(signature.Branding.CompanyName);
-        if (!string.IsNullOrWhiteSpace(signature.Branding.Website)) lines.Add(WebAddress(signature.Branding.Website));
+        lines.AddRange(AddressesOf(branding));
+        if (!string.IsNullOrWhiteSpace(branding.Website)) lines.Add(WebAddress(branding.Website));
+        if (branding.Taglines is { Count: > 0 } taglines)
+        {
+            lines.Add(string.Empty);
+            lines.Add(string.Join(" | ", taglines.Select(tagline => tagline.Title)));
+            lines.AddRange(taglines.Where(tagline => !string.IsNullOrWhiteSpace(tagline.Motto)).Select(tagline => tagline.Motto!));
+        }
+
         return string.Join(Environment.NewLine, lines);
     }
 
+    // The company's email standard: the logo on the left, a vertical line, then the person and the company on the right, all in Times New
+    // Roman, black; the company's values in a row underneath. Tables and inline styles only, the way mail programs draw them.
     private static string SignatureHtml(EmailSignatureInfo signature, string? logoSource)
     {
         string Encode(string value) => WebUtility.HtmlEncode(value);
         var branding = signature.Branding;
         var html = new StringBuilder();
-        html.Append("<div style=\"margin-top:22px;font-family:'Segoe UI',Arial,sans-serif;font-size:14px;line-height:1.5;color:#222\">");
-        html.Append($"<div style=\"color:{Green};font-weight:700;font-size:17px\">With Appreciation,</div>");
-        html.Append($"<div style=\"color:{Green};font-weight:700;font-size:17px;margin-bottom:12px\">{Encode(ShortName(signature.Name))}</div>");
-        html.Append($"<div style=\"font-family:Georgia,'Times New Roman',serif;font-size:23px;font-weight:700;color:#111\">{Encode(signature.Name)}</div>");
+        html.Append($"<table cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin-top:22px;border-collapse:collapse;{Font}\"><tr>");
+        if (logoSource is not null)
+            html.Append("<td style=\"padding:0 18px 0 0;vertical-align:middle;text-align:center\">")
+                .Append($"<img src=\"{Encode(logoSource)}\" alt=\"{Encode(branding.CompanyName)}\" width=\"170\" style=\"display:block;border:0\"></td>");
+        html.Append($"<td style=\"{(logoSource is null ? string.Empty : "border-left:1.5px solid #000000;padding:0 0 0 18px;")}vertical-align:top;{Font};line-height:1.35\">");
+        html.Append($"<div style=\"font-size:16pt;font-weight:bold\">{Encode(signature.Name)}</div>");
         if (!string.IsNullOrWhiteSpace(signature.JobTitle))
-            html.Append($"<div style=\"font-family:Georgia,'Times New Roman',serif;font-size:16px;color:#2e7d32\">{Encode(signature.JobTitle)}</div>");
+            html.Append($"<div style=\"font-weight:bold\">{Encode(signature.JobTitle)}</div>");
+        html.Append($"<div style=\"font-weight:bold;font-size:12pt\">{Encode(branding.CompanyName)}</div>");
         html.Append("<div style=\"margin-top:10px\">");
         if (!string.IsNullOrWhiteSpace(signature.Phone))
-            html.Append($"<div>&#128222; <a href=\"tel:{Encode(Regex.Replace(signature.Phone, @"[^\d+]", string.Empty))}\" style=\"color:#1565C0\">{Encode(signature.Phone)}</a></div>");
-        html.Append($"<div>&#9993; <a href=\"mailto:{Encode(signature.Email)}\" style=\"color:#1565C0\">{Encode(signature.Email)}</a></div>");
-        if (!string.IsNullOrWhiteSpace(branding.Address))
-            html.Append($"<div>&#128205; <span style=\"color:#1565C0\">{Encode(branding.Address)}</span></div>");
-        html.Append("</div>");
-        if (logoSource is not null)
-            html.Append($"<div style=\"margin-top:12px\"><img src=\"{Encode(logoSource)}\" alt=\"{Encode(branding.CompanyName)}\" width=\"230\" style=\"display:block;border:0\"></div>");
+            html.Append($"<div>&#128222; <a href=\"tel:{Encode(Regex.Replace(signature.Phone, @"[^\d+]", string.Empty))}\" style=\"color:#000000;text-decoration:none\">{Encode(signature.Phone)}</a></div>");
+        html.Append($"<div>&#9993; <a href=\"mailto:{Encode(signature.Email)}\" style=\"color:#000000;text-decoration:none\">{Encode(signature.Email)}</a></div>");
+        var first = true;
+        foreach (var address in AddressesOf(branding))
+        {
+            html.Append(first ? $"<div>&#127970; {Encode(address)}</div>" : $"<div style=\"padding-left:1.45em\">{Encode(address)}</div>");
+            first = false;
+        }
+
         if (!string.IsNullOrWhiteSpace(branding.Website))
-            html.Append($"<div style=\"margin-top:6px\">&#127760; <a href=\"{Encode(WebAddress(branding.Website))}\" style=\"color:#1565C0\">{Encode(WebAddress(branding.Website))}</a></div>");
-        html.Append("</div>");
+            html.Append($"<div>&#127760; <a href=\"{Encode(WebAddress(branding.Website))}\" style=\"color:#1155CC\">{Encode(ShownWebAddress(branding.Website))}</a></div>");
+        html.Append("</div></td></tr></table>");
+
+        if (branding.Taglines is { Count: > 0 } taglines)
+        {
+            html.Append("<table cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin-top:14px;border-collapse:collapse;font-family:'Segoe UI',Arial,sans-serif;font-size:10pt;color:#333333\"><tr>");
+            foreach (var tagline in taglines)
+            {
+                html.Append($"<td style=\"padding:0 36px 0 0;vertical-align:top\"><div><span style=\"color:#2E7D32\">{Encode(tagline.Symbol)}</span> {Encode(tagline.Title)}</div>");
+                if (!string.IsNullOrWhiteSpace(tagline.Motto))
+                    html.Append($"<div style=\"margin-top:6px;font-weight:bold;font-style:italic\">{Encode(tagline.Motto)}</div>");
+                html.Append("</td>");
+            }
+
+            html.Append("</tr></table>");
+        }
+
         return html.ToString();
     }
+
+    private static IEnumerable<string> AddressesOf(EmailBranding branding) =>
+        new[] { branding.Address }.Concat(branding.MoreAddresses ?? []).Where(address => !string.IsNullOrWhiteSpace(address)).Select(address => address.Trim());
+
+    // "https://www.integrity-intl.com" is shown as "integrity-intl.com"; the link keeps the full address.
+    private static string ShownWebAddress(string website) =>
+        Regex.Replace(website.Trim(), @"^(https?://)?(www\.)?", string.Empty, RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100)).TrimEnd('/');
 
     private static string QuotedText(QuotedEmail original)
     {

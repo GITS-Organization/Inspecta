@@ -319,10 +319,10 @@ public sealed class QuotationContentPersistenceTests : IDisposable
             var request = InspectionRequest.CreateFromEmail(Guid.NewGuid(), coordinator.Id, new IncomingEmail(
                 "1", 1, "Quote", null, "b@x.example", "B", "Quote", [], [], [], [], [], "<1@x>", null, null, DateTimeOffset.UtcNow));
             db.Requests.Add(request);
-            var sent = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(14), coordinator.Id);
+            var sent = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(14), coordinator.Id, requestNumber: "TEST/1/2026 rev01");
             sent.SetDraftDetails([QuoteItem.Create(null, "Crane", 1, 1_000_000, "unit")], null, null);
             sent.Send("{\"content\":{}}");
-            var draft = Quote.Create(request.Id, 2, 0, DateTimeOffset.UtcNow.AddDays(14), coordinator.Id);
+            var draft = Quote.Create(request.Id, 2, 0, DateTimeOffset.UtcNow.AddDays(14), coordinator.Id, requestNumber: "TEST/1/2026 rev01");
             db.Quotes.AddRange(sent, draft);
             await db.SaveChangesAsync();
             (sentId, draftId) = (sent.Id, draft.Id);

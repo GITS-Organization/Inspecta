@@ -64,7 +64,7 @@ public sealed class InvoiceRevenueTests : IClassFixture<ApiHttpTests.Api>
     private Invoice SeedInvoice(Setup setup, string client, Guid? clientId, long price, Action<Invoice>? pay = null)
     {
         var request = InspectionRequest.Create(client, "Cairo", clientId, [RequestItem.Create("Crane", 1)], setup.Coordinator.Id, managerId: setup.Company.Id);
-        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), setup.Coordinator.Id, clientName: client);
+        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), setup.Coordinator.Id, clientName: client, requestNumber: "TEST/1/2026 rev01");
         quote.SetDraftDetails([QuoteItem.Create(Guid.NewGuid(), "Crane", 1, price, "Per Visit")], null, null);
         quote.Send();
         quote.RecordClientDecision(QuoteStatus.Accepted);

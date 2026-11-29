@@ -16,7 +16,7 @@ public sealed class InvoiceDomainTests
     {
         var request = InspectionRequest.Create(
             "Client X", "Cairo", Guid.NewGuid(), [RequestItem.Create("Crane", 1)], Guid.NewGuid(), managerId: managerId ?? Guid.NewGuid());
-        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), Actor, clientName: "Client X");
+        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), Actor, clientName: "Client X", requestNumber: "TEST/1/2026 rev01");
         quote.SetDraftDetails([QuoteItem.Create(Guid.NewGuid(), "Crane", quantity, unitPrice, "Per Visit", "Crane inspection", "PR-1")], null, null);
         if (discount > 0) quote.SetDiscount(discount);
         if (vat > 0) quote.SetVat(vat);
@@ -84,7 +84,7 @@ public sealed class InvoiceDomainTests
     public void CreateFor_refuses_a_quote_that_is_not_accepted()
     {
         var request = InspectionRequest.Create("Client X", "Cairo", null, [RequestItem.Create("Crane", 1)], Guid.NewGuid(), managerId: Guid.NewGuid());
-        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), Actor);
+        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), Actor, requestNumber: "TEST/1/2026 rev01");
         quote.SetDraftDetails([QuoteItem.Create(Guid.NewGuid(), "Crane", 1, 1_000, "Per Visit")], null, null);
 
         Assert.Throws<InvalidOperationException>(() => Invoice.CreateFor(quote, request, Actor, AcceptedOn));

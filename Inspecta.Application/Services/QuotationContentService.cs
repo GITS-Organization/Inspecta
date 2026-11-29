@@ -62,7 +62,7 @@ public sealed class QuotationContentService(
     public async Task<QuotationContentSnapshot> CaptureAsync(
         InspectionRequest request, AppUser? coordinator, CompanyBranding? branding, CancellationToken cancellationToken = default)
     {
-        var content = ResolveContacts(await LiveContentAsync(request.ManagerId, branding, cancellationToken), branding);
+        var content = WithCoordinatorEmail(ResolveContacts(await LiveContentAsync(request.ManagerId, branding, cancellationToken), branding), coordinator);
         return new QuotationContentSnapshot(
             content,
             coordinator?.FullName ?? string.Empty,
@@ -70,6 +70,18 @@ public sealed class QuotationContentService(
             string.IsNullOrWhiteSpace(coordinator?.Phone) ? null : coordinator.Phone,
             // The coordinator's sign-in email, which is always there, not the mailbox they send from.
             string.IsNullOrWhiteSpace(coordinator?.Email) ? null : coordinator.Email);
+    }
+
+    // The client answers the person who prepared the quotation: their email comes first, then the company's own contact emails (an info@
+    // address, say), each once. Without a coordinator the company's emails are printed as they are.
+    private static QuotationCompanyContent WithCoordinatorEmail(QuotationCompanyContent content, AppUser? coordinator)
+    {
+        var email = coordinator?.Email?.Trim();
+        if (string.IsNullOrWhiteSpace(email)) return content;
+        var emails = new[] { email }
+            .Concat(content.Contacts.Emails.Where(other => !string.Equals(other?.Trim(), email, StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
+        return content with { Contacts = content.Contacts with { Emails = emails } };
     }
 
     // A company on the earlier layout prints its profile contacts for any contact it left empty. They are copied into what is kept with a sent

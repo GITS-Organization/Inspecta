@@ -43,8 +43,9 @@ public sealed record UpdateQuoteRequest
     public decimal? VatPercent { get; init; }
 
     /// <summary>
-    /// Reference printed on the document and in the email, for example <c>INT/417/2026 rev01</c>. Leave empty to keep
-    /// the current one (generated as <c>QT-year-code revNN</c>).
+    /// Reference printed on the document and in the email, for example <c>INT/417/2026 rev01</c>. A new quotation has none (empty
+    /// <c>proposalNumber</c>): the coordinator types it, and the quotation cannot be sent or accepted without it. A revision starts with the
+    /// number of the one it replaces and the next <c>revNN</c>. Leave empty to keep the current one.
     /// </summary>
     [MaxLength(64)]
     public string? ProposalNumber { get; init; }

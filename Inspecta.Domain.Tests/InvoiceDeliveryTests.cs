@@ -39,7 +39,7 @@ public sealed class InvoiceDeliveryTests
                 [], [], [], [], [], "<id@alnoor.com>", null, null, DateTimeOffset.UtcNow.AddMinutes(-5)));
             Request.UpdateDetails("Al Noor Steel", "Industrial City", null, null, null);
             var crane = Request.AddItem(RequestItem.Create("Mobile crane", 1, type: "Mobile crane"));
-            var quote = Quote.Create(Request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), Coordinator.Id, clientName: "Al Noor Steel");
+            var quote = Quote.Create(Request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), Coordinator.Id, clientName: "Al Noor Steel", requestNumber: "TEST/1/2026 rev01");
             quote.SetDraftDetails([QuoteItem.Create(crane.Id, "Mobile crane", 1, 500_000, "Per Visit", "Mobile crane")], null, null);
             quote.Send();
             quote.RecordClientDecision(QuoteStatus.Accepted);

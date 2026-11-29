@@ -27,7 +27,16 @@ public sealed record CreateInspectionRequest
 
     public DateTimeOffset? PreferredDate { get; init; }
     public string? AccessNotes { get; init; }
+
+    /// <summary>The machines to inspect. May be empty when the request asks for a man day instead (<see cref="ManDayDays"/>).</summary>
     public IReadOnlyList<CreateRequestItem> Items { get; init; } = [];
+
+    /// <summary>
+    /// Days of one inspector (a man day) the quotation sells, next to the machines or instead of them, 1 to 365. A request needs at least one
+    /// machine or a man day.
+    /// </summary>
+    [Range(0, 365)]
+    public int? ManDayDays { get; init; }
 }
 
 /// <summary>One item requested for inspection.</summary>

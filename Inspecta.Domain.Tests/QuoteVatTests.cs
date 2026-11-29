@@ -7,7 +7,7 @@ public sealed class QuoteVatTests
 {
     private static Quote QuoteOf(params (long UnitPrice, int Quantity)[] lines)
     {
-        var quote = Quote.Create(Guid.NewGuid(), 1, 0, DateTimeOffset.UtcNow.AddDays(10), Guid.NewGuid());
+        var quote = Quote.Create(Guid.NewGuid(), 1, 0, DateTimeOffset.UtcNow.AddDays(10), Guid.NewGuid(), requestNumber: "TEST/1/2026 rev01");
         quote.SetDraftDetails(
             lines.Select(line => QuoteItem.Create(Guid.NewGuid(), "Crane", line.Quantity, line.UnitPrice, "Per Visit")).ToArray(), null, null);
         return quote;

@@ -194,7 +194,7 @@ public sealed class ClientReplyTests : IDisposable
             var request = InspectionRequest.CreateFromEmail(
                 TeamManager.Id, Mailbox.Id, original, triage: RequestTriage.Request, clientId: client.Id, clientName: client.Name);
             typeof(InspectionRequest).GetProperty(nameof(InspectionRequest.Status))!.SetValue(request, JobStatus.QuoteSent);
-            var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(14), Mailbox.Id);
+            var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(14), Mailbox.Id, requestNumber: "TEST/1/2026 rev01");
             var offer = OutboundEmail.Create(TeamManager.Id, request.Id, quote.Id, OutboundEmailKind.Offer, "integrity-intl.com");
             (RequestId, QuoteId, OfferMessageId) = (request.Id, quote.Id, offer.MessageId);
             db.AddRange(TeamManager, OtherManager, Mailbox, client, request, quote, offer);

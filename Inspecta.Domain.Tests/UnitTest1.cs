@@ -287,7 +287,7 @@ public sealed class DomainDataModelTests
             1,
             0,
             DateTimeOffset.UtcNow.AddDays(14),
-            Guid.NewGuid());
+            Guid.NewGuid(), requestNumber: "TEST/1/2026 rev01");
         var items = new[]
         {
             QuoteItem.Create(Guid.NewGuid(), "Inspection", 2, 1_000, "unit"),

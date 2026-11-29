@@ -65,7 +65,7 @@ public sealed class PersistenceTests : IDisposable
         var changes = request.Revise("Al Noor", "Cairo", null, null, null,
             [new RequestItemSpec(null, "Crane", 1, null, "Crane", "5 ton", null, "Cairo", null)]);
         request.TransitionTo(JobStatus.QuoteDraft, coordinator.Id);
-        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(14), coordinator.Id);
+        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(14), coordinator.Id, requestNumber: "TEST/1/2026 rev01");
         requests.StageRevision(changes);
         await quotes.AddAsync(quote);
 
@@ -114,7 +114,7 @@ public sealed class PersistenceTests : IDisposable
             request.AddItem(RequestItem.Create("Crane", 1));
             request.TransitionTo(JobStatus.QuoteDraft, coordinator.Id);
             request.TransitionTo(JobStatus.QuoteSent, coordinator.Id);
-            var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(14), coordinator.Id);
+            var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(14), coordinator.Id, requestNumber: "TEST/1/2026 rev01");
             quote.SetDraftDetails([QuoteItem.Create(null, "Crane", 1, 1_000_000, "unit")], null, null);
             quote.Send();
             quote.RecordClientDecision(QuoteStatus.Accepted);

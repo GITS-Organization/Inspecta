@@ -62,6 +62,7 @@ public static class BuiltInQuotationContent
                 "522 Hassan Shafiq El-Masry, Al-Narges District, Cairo, Egypt"
             ],
             Phones: ["+20 100 091 4066", "+20 109 998 3254"],
-            Emails: ["rewan.khattab@integrity-intl.com", "nada.ali@integrity-intl.com"],
+            // No fixed address: a quotation lists the email of the coordinator who prepared it (QuotationContentService.CaptureAsync).
+            Emails: [],
             Website: "www.integrity-intl.com"));
 }

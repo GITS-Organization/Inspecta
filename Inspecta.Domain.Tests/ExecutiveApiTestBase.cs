@@ -78,7 +78,7 @@ public abstract class ExecutiveApiTestBase
         var created = Today.AddDays(-ageDays);
         var request = InspectionRequest.Create(clientName, "Site", clientId, [RequestItem.Create("Crane", 1)], world.Coordinator.Id, managerId: world.Company.Id);
         if (reviewer is not null) request.UseReviewer(reviewer.Id);
-        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), world.Coordinator.Id, clientName: clientName);
+        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), world.Coordinator.Id, clientName: clientName, requestNumber: "TEST/1/2026 rev01");
         quote.SetDraftDetails([QuoteItem.Create(Guid.NewGuid(), "Crane", 1, total, "Per Visit")], null, null);
         quote.Send();
         quote.RecordClientDecision(QuoteStatus.Accepted);

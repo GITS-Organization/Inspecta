@@ -76,7 +76,7 @@ public sealed class InvoiceApiTests : IClassFixture<ApiHttpTests.Api>
             ? InspectionRequest.Create("Mail client", "Cairo", null, [RequestItem.Create("Crane", 1)], owner, managerId: setup.Company.Id,
                 source: RequestSource.Email, emailFrom: "buyer@example.com")
             : InspectionRequest.Create($"Client {Interlocked.Increment(ref sequence)}", "Cairo", null, [RequestItem.Create("Crane", 1)], owner, managerId: setup.Company.Id);
-        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), owner, clientName: request.ClientName);
+        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), owner, clientName: request.ClientName, requestNumber: "TEST/1/2026 rev01");
         quote.SetDraftDetails([QuoteItem.Create(Guid.NewGuid(), "Crane", 1, price, "Per Visit", "Crane inspection")], null, null);
         quote.Send();
         quote.RecordClientDecision(QuoteStatus.Accepted);
@@ -111,7 +111,7 @@ public sealed class InvoiceApiTests : IClassFixture<ApiHttpTests.Api>
         var request = InspectionRequest.Create("Fresh client", "Cairo", null, [RequestItem.Create("Crane", 1)], setup.Coordinator.Id, managerId: setup.Company.Id);
         request.TransitionTo(JobStatus.QuoteDraft, setup.Coordinator.Id);
         request.TransitionTo(JobStatus.QuoteSent, setup.Coordinator.Id);
-        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), setup.Coordinator.Id, clientName: "Fresh client");
+        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), setup.Coordinator.Id, clientName: "Fresh client", requestNumber: "TEST/1/2026 rev01");
         quote.SetDraftDetails([QuoteItem.Create(Guid.NewGuid(), "Crane", 1, 1_000_000, "Per Visit")], null, null);
         quote.SetVat(14m);
         quote.Send();
@@ -414,7 +414,7 @@ public sealed class InvoiceApiTests : IClassFixture<ApiHttpTests.Api>
     {
         var setup = SeedCompany();
         var request = InspectionRequest.Create("Old job", "Cairo", null, [RequestItem.Create("Crane", 1)], setup.Coordinator.Id, managerId: setup.Company.Id);
-        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), setup.Coordinator.Id, clientName: "Old job");
+        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), setup.Coordinator.Id, clientName: "Old job", requestNumber: "TEST/1/2026 rev01");
         quote.SetDraftDetails([QuoteItem.Create(Guid.NewGuid(), "Crane", 1, 50_000, "Per Visit")], null, null);
         quote.Send();
         quote.RecordClientDecision(QuoteStatus.Accepted);

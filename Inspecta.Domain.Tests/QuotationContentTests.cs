@@ -91,6 +91,7 @@ public sealed class QuotationContentTests
             var quote = await Fixture.Service.CreateAsync(request.Id, QuotationTests.CoordinatorId, "coordinator", new CreateQuoteRequest());
             return await Fixture.Service.UpdateAsync(request.Id, quote.Id, QuotationTests.CoordinatorId, "coordinator", new UpdateQuoteRequest
             {
+                ProposalNumber = "INT/417/2026 rev01",
                 Items =
                 [
                     new UpdateQuoteItem { RequestItemId = Fixture.Crane.Id, UnitPricePiastres = 1_200_000 },
@@ -139,12 +140,13 @@ public sealed class QuotationContentTests
         // The contacts it prints are its profile's, copied in so a sent quotation does not follow later profile edits.
         Assert.Equal(["12 Nile St"], otherModel.Content.Contacts.Addresses);
         Assert.Equal(["+20 1"], otherModel.Content.Contacts.Phones);
-        Assert.Equal(["info@nour.example"], otherModel.Content.Contacts.Emails);
+        Assert.Equal(["coordinator@example.com", "info@nour.example"], otherModel.Content.Contacts.Emails); // the coordinator who prepared it comes first
         Assert.Equal("nour.example", otherModel.Content.Contacts.Website);
 
         var builtIn = new Setup();
         var builtInModel = await builtIn.PdfModel((await builtIn.PricedDraft()).Id);
-        Assert.Equal(Of(BuiltInQuotationContent.Instance), Of(builtInModel.Content));
+        var builtInWithCoordinator = BuiltInQuotationContent.Instance with { Contacts = BuiltInQuotationContent.Instance.Contacts with { Emails = ["coordinator@example.com"] } };
+        Assert.Equal(Of(builtInWithCoordinator), Of(builtInModel.Content));
     }
 
     [Fact]
@@ -159,7 +161,7 @@ public sealed class QuotationContentTests
         Assert.Equal(["Integrity", "Bank"], model.Content!.Terms.Select(term => term.Title));
         var company = QuotationEffectiveCompany.Of(model, DefaultCompanyProfile.Instance);
         Assert.Equal(["Addr Integrity"], company.Addresses);
-        Assert.Equal(["offer@integrity.example"], company.Emails);
+        Assert.Equal(["coordinator@example.com", "offer@integrity.example"], company.Emails);
         Assert.Equal("site.example", company.Website);
         Assert.DoesNotContain(company.Terms, term => term.Title == "Offer Validity");
     }
@@ -504,7 +506,7 @@ public sealed class QuotationContentTests
         var company = QuotationEffectiveCompany.Of(model, DefaultCompanyProfile.Instance);
         Assert.Equal("12 Nile St", company.Address);
         Assert.Equal(["+20 1"], company.Phones);
-        Assert.Equal("info@nour.example", company.Email);
+        Assert.Equal("coordinator@example.com | info@nour.example", company.Email);
         Assert.Equal("nour.example", company.Website);
 
         // A draft of the same company follows the profile as before.
@@ -528,7 +530,7 @@ public sealed class QuotationContentTests
 
         Assert.Equal(["+20 555"], model.Content!.Contacts.Phones);
         Assert.Equal(["12 Nile St"], model.Content.Contacts.Addresses);
-        Assert.Equal(["info@nour.example"], model.Content.Contacts.Emails);
+        Assert.Equal(["coordinator@example.com", "info@nour.example"], model.Content.Contacts.Emails);
     }
 
     // ---- The signature (step 3) ----------------------------------------------------------------------------------------

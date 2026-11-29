@@ -26,8 +26,7 @@ public sealed class QuotationTests
         Assert.Equal(QuoteStatus.Open, quote.Status);
         Assert.Equal(1, quote.Version);
         Assert.Equal(14, quote.ValidForDays);
-        Assert.StartsWith("QT-", quote.ProposalNumber, StringComparison.Ordinal);
-        Assert.EndsWith("rev01", quote.ProposalNumber, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, quote.ProposalNumber); // no number is made up: the coordinator types the company's own
         Assert.Equal(2, quote.Items!.Count);
         Assert.All(quote.Items, item => Assert.Null(item.UnitPricePiastres));
         Assert.Equal("13351021", quote.Items.Single(item => item.RequestItemId == fixture.Crane.Id).PrNumber);
@@ -90,6 +89,45 @@ public sealed class QuotationTests
     }
 
     [Fact]
+    public async Task AManDayAloneIsEnoughToQuoteWithoutAnyMachine()
+    {
+        Assert.Throws<ArgumentException>(() => InspectionRequest.Create("Al Noor", "Alexandria", null, [], CoordinatorId, managerId: ManagerId));
+        var request = InspectionRequest.Create("Al Noor", "Alexandria", null, [], CoordinatorId, managerId: ManagerId, manDayDays: 2);
+        Assert.Empty(request.GetMissingFields());
+        var fixture = new Fixture(request);
+
+        var quote = await fixture.Service.CreateAsync(request.Id, CoordinatorId, "coordinator", new CreateQuoteRequest());
+        var manDay = Assert.Single(quote.Items!);
+        Assert.Equal("Man day", manDay.Type);
+
+        var priced = await fixture.Service.UpdateAsync(request.Id, quote.Id, CoordinatorId, "coordinator",
+            new UpdateQuoteRequest { Items = [], ManDayPricePiastres = 500_000, ProposalNumber = "INT/9/2026 rev01" });
+        Assert.Equal(1_000_000, priced.AmountPiastres);
+        var sent = await fixture.Service.SendAsync(request.Id, quote.Id, CoordinatorId, "coordinator");
+        Assert.NotNull(sent.SentAt);
+        Assert.Equal(JobStatus.QuoteSent, request.Status);
+    }
+
+    [Fact]
+    public async Task ANewQuotationHasNoNumberAndCannotGoOutUntilTheCoordinatorTypesOne()
+    {
+        var fixture = new Fixture();
+        var quote = await fixture.Service.CreateAsync(fixture.Request.Id, CoordinatorId, "coordinator", new CreateQuoteRequest());
+        await fixture.Service.UpdateAsync(fixture.Request.Id, quote.Id, CoordinatorId, "coordinator", Update(fixture, 1, 2) with { ProposalNumber = null });
+
+        var email = await fixture.Service.PreviewEmailAsync(fixture.Request.Id, quote.Id, "send", CoordinatorId, "coordinator");
+        Assert.False(email.CanSend);
+        Assert.Contains("Enter the quotation number first.", email.Blockers);
+        var refused = await Assert.ThrowsAsync<ArgumentException>(() => fixture.Service.SendAsync(fixture.Request.Id, quote.Id, CoordinatorId, "coordinator"));
+        Assert.Contains("quotation number", refused.Message, StringComparison.Ordinal);
+        Assert.Null((await fixture.Service.GetAsync(fixture.Request.Id, quote.Id, CoordinatorId, "coordinator")).SentAt);
+
+        await fixture.Service.UpdateAsync(fixture.Request.Id, quote.Id, CoordinatorId, "coordinator", Update(fixture, 1, 2) with { ProposalNumber = "INT/417/2026 rev01" });
+        var sent = await fixture.Service.SendAsync(fixture.Request.Id, quote.Id, CoordinatorId, "coordinator");
+        Assert.Equal("INT/417/2026 rev01", sent.ProposalNumber);
+    }
+
+    [Fact]
     public async Task TheManDayLineFollowsTheRequestAndKeepsItsPrice()
     {
         var fixture = new Fixture();
@@ -149,6 +187,7 @@ public sealed class QuotationTests
             fixture.Request.Id, quote.Id, CoordinatorId, "coordinator",
             new UpdateQuoteRequest
             {
+                ProposalNumber = "INT/417/2026 rev01",
                 Items =
                 [
                     new UpdateQuoteItem { RequestItemId = fixture.Crane.Id, UnitPricePiastres = 1 },
@@ -284,7 +323,7 @@ public sealed class QuotationTests
 
         Assert.Equal("quotation.pdf", file.FileName);
         var model = fixture.Pdf.LastModel!;
-        Assert.Equal(quote.ProposalNumber, model.ProposalNumber);
+        Assert.Equal("INT/417/2026 rev01", model.ProposalNumber);
         Assert.Equal("Al Noor Heavy Industries Ltd.", model.ClientName);
         Assert.Equal(2, model.Items.Count);
         var receiver = model.Items.Single(item => item.PrNumber is null);
@@ -587,7 +626,7 @@ public sealed class QuotationTests
         Assert.Equal(QuotationDefaults.StandardNotes, quote.Notes);
         Assert.Equal("Al Noor", quote.ContactName);
         Assert.Matches(@"^QT-\d{4}-[0-9A-F]{6}$", quote.QuotationNumber);
-        Assert.Equal($"{quote.QuotationNumber} rev01", quote.ProposalNumber);
+        Assert.Equal(string.Empty, quote.ProposalNumber); // the internal QT number is kept, but nothing is printed until the coordinator types one
     }
 
     [Fact]
@@ -850,8 +889,10 @@ public sealed class QuotationTests
         return (fixture, quote.Id);
     }
 
+    // Every save types a quotation number, as a coordinator must before sending.
     private static UpdateQuoteRequest Update(Fixture fixture, long? cranePrice, long? receiverPrice) => new()
     {
+        ProposalNumber = "INT/417/2026 rev01",
         Items =
         [
             new UpdateQuoteItem { RequestItemId = fixture.Crane.Id, UnitPricePiastres = cranePrice },
@@ -1242,6 +1283,7 @@ public sealed class QuotationTests
         var quote = await fixture.Service.CreateAsync(manual.Id, CoordinatorId, "coordinator", new CreateQuoteRequest());
         await fixture.Service.UpdateAsync(manual.Id, quote.Id, CoordinatorId, "coordinator", new UpdateQuoteRequest
         {
+            ProposalNumber = "INT/417/2026 rev01",
             Items = [new UpdateQuoteItem { RequestItemId = manual.Items[0].Id, UnitPricePiastres = 500 }]
         });
 
@@ -1263,6 +1305,7 @@ public sealed class QuotationTests
         var quote = await fixture.Service.CreateAsync(manual.Id, CoordinatorId, "coordinator", new CreateQuoteRequest());
         await fixture.Service.UpdateAsync(manual.Id, quote.Id, CoordinatorId, "coordinator", new UpdateQuoteRequest
         {
+            ProposalNumber = "INT/417/2026 rev01",
             Items = [new UpdateQuoteItem { RequestItemId = manual.Items[0].Id, UnitPricePiastres = 500 }]
         });
         await fixture.Service.AcceptAsync(manual.Id, quote.Id, CoordinatorId, "coordinator");
@@ -1286,6 +1329,7 @@ public sealed class QuotationTests
         var quote = await fixture.Service.CreateAsync(request.Id, CoordinatorId, "coordinator", new CreateQuoteRequest());
         await fixture.Service.UpdateAsync(request.Id, quote.Id, CoordinatorId, "coordinator", new UpdateQuoteRequest
         {
+            ProposalNumber = "INT/417/2026 rev01",
             Items =
             [
                 new UpdateQuoteItem { RequestItemId = crane.Id, UnitPricePiastres = 100 },
@@ -1601,17 +1645,19 @@ public sealed class QuotationTests
     {
         var fixture = new Fixture();
         var quote = await fixture.Service.CreateAsync(fixture.Request.Id, CoordinatorId, "coordinator", new CreateQuoteRequest());
-        await fixture.Service.UpdateAsync(fixture.Request.Id, quote.Id, CoordinatorId, "coordinator", Update(fixture, 100, 200));
+        await fixture.Service.UpdateAsync(fixture.Request.Id, quote.Id, CoordinatorId, "coordinator", Update(fixture, 100, 200) with { ProposalNumber = null });
 
         var untouched = await fixture.Service.GetAsync(fixture.Request.Id, quote.Id, CoordinatorId, "coordinator");
-        Assert.Matches(@"^QT-\d{4}-[0-9A-F]{6} rev01$", untouched.ProposalNumber);
+        Assert.Equal(string.Empty, untouched.ProposalNumber);
 
         var renamed = await fixture.Service.UpdateAsync(
             fixture.Request.Id, quote.Id, CoordinatorId, "coordinator", Update(fixture, 100, 200) with { ProposalNumber = "  INT/417/2026 rev01 " });
         Assert.Equal("INT/417/2026 rev01", renamed.ProposalNumber);
 
-        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Service.UpdateAsync(
-            fixture.Request.Id, quote.Id, CoordinatorId, "coordinator", Update(fixture, 100, 200) with { ProposalNumber = "   " }));
+        // An empty box keeps the typed number: it is never cleared by a save.
+        var blank = await fixture.Service.UpdateAsync(
+            fixture.Request.Id, quote.Id, CoordinatorId, "coordinator", Update(fixture, 100, 200) with { ProposalNumber = "   " });
+        Assert.Equal("INT/417/2026 rev01", blank.ProposalNumber);
         await Assert.ThrowsAsync<ArgumentException>(() => fixture.Service.UpdateAsync(
             fixture.Request.Id, quote.Id, CoordinatorId, "coordinator", Update(fixture, 100, 200) with { ProposalNumber = new string('x', 65) }));
 
@@ -1627,13 +1673,14 @@ public sealed class QuotationTests
         Assert.Equal("INT/417/2026 rev02", Quote.NextRevisionNumber("INT/417/2026 rev01", 2));
         Assert.Equal("QT-2026-ABC123 rev03", Quote.NextRevisionNumber("QT-2026-ABC123 rev02", 3));
         Assert.Equal("CUSTOM rev02", Quote.NextRevisionNumber("CUSTOM", 2));
-        Assert.Equal("rev02", Quote.NextRevisionNumber("", 2));
+        Assert.Equal("INT/417/2026 rev04", Quote.NextRevisionNumber("INT/417/2026 rev03", 2));
+        Assert.Null(Quote.NextRevisionNumber("", 2));
     }
 
     [Fact]
     public void OnlyTheLatestSentOpenRevisionCanBeSupersededAndNoDecisionFollows()
     {
-        var quote = Quote.Create(Guid.NewGuid(), 1, 0, DateTimeOffset.UtcNow.AddDays(14), Guid.NewGuid());
+        var quote = Quote.Create(Guid.NewGuid(), 1, 0, DateTimeOffset.UtcNow.AddDays(14), Guid.NewGuid(), requestNumber: "TEST/1/2026 rev01");
         Assert.Throws<InvalidOperationException>(quote.Supersede);
 
         quote.SetDraftDetails([QuoteItem.Create(Guid.NewGuid(), "Crane", 1, 100, "Per Visit")], null, null);

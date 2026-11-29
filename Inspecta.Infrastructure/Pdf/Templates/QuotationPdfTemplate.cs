@@ -53,10 +53,10 @@ public sealed class QuotationPdfTemplate : QuestPdfTemplate<QuotationPdfModel>
     private static byte[]? Logo(QuotationPdfModel model) => model.Branding?.LogoPng ?? (model.Branding is { MayUseBuiltInIdentity: false } ? null : PdfAssets.Logo);
 
     public override string FileName(QuotationPdfModel model) =>
-        $"quotation-{SafeFileName(model.ProposalNumber)}.pdf";
+        string.IsNullOrWhiteSpace(model.ProposalNumber) ? "quotation-draft.pdf" : $"quotation-{SafeFileName(model.ProposalNumber)}.pdf";
 
     protected override string Title(QuotationPdfModel model) =>
-        $"Technical and commercial offer {model.ProposalNumber}";
+        $"Technical and commercial offer {model.ProposalNumber}".TrimEnd();
 
     protected override void ComposeDocument(IDocumentContainer document, QuotationPdfModel model)
     {

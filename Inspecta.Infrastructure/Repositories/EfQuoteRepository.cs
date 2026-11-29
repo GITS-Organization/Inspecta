@@ -55,6 +55,7 @@ public sealed class EfQuoteRepository(InspectaDbContext dbContext) : IQuoteRepos
             query = query.Where(quote =>
                 (quote.ClientName != null && EF.Functions.ILike(quote.ClientName, pattern)) ||
                 (quote.QuotationNumber != null && EF.Functions.ILike(quote.QuotationNumber, pattern)) ||
+                (quote.RequestNumber != null && EF.Functions.ILike(quote.RequestNumber, pattern)) ||
                 EF.Functions.ILike(quote.Request!.Location, pattern));
         }
 

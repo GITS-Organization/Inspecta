@@ -111,7 +111,7 @@ public sealed class RequestTransferApiTests : IClassFixture<ApiHttpTests.Api>
         var owner = Coordinator();
         var target = Coordinator();
         var request = SeedEmailRequest(owner);
-        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), owner.Id);
+        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), owner.Id, requestNumber: "TEST/1/2026 rev01");
         quote.SetDraftDetails([QuoteItem.Create(Guid.NewGuid(), "Crane", 1, 100_000, "Per Visit")], null, null);
         quote.Send();
         api.SeedAs(db => db.Quotes.Add(quote));

@@ -101,7 +101,8 @@ public sealed class InspectionRequest
         bool hasUnreadClientReply = false,
         string? seededBy = null,
         DateTimeOffset? receivedAt = null,
-        Guid? managerId = null)
+        Guid? managerId = null,
+        int? manDayDays = null)
     {
         if (string.IsNullOrWhiteSpace(clientName)) throw new ArgumentException("Client name is required.", nameof(clientName));
         if (string.IsNullOrWhiteSpace(location)) throw new ArgumentException("Location is required.", nameof(location));
@@ -111,7 +112,10 @@ public sealed class InspectionRequest
         if (!Enum.IsDefined(source)) throw new ArgumentOutOfRangeException(nameof(source));
 
         var requestItems = items.ToList();
-        if (requestItems.Count == 0) throw new ArgumentException("At least one item is required.", nameof(items));
+        if (manDayDays is < 0 or > 365) throw new ArgumentOutOfRangeException(nameof(manDayDays), "A man day request is between 1 and 365 days.");
+        // A request sells machines, days of an inspector (a man day), or both.
+        if (requestItems.Count == 0 && manDayDays is not > 0)
+            throw new ArgumentException("Add at least one machine or a man day.", nameof(items));
 
         var now = DateTimeOffset.UtcNow;
         var request = new InspectionRequest
@@ -133,6 +137,7 @@ public sealed class InspectionRequest
             AccessNotes = accessNotes,
             CoordinatorId = coordinatorId,
             Status = JobStatus.RequestReceived,
+            ManDayDays = manDayDays is > 0 ? manDayDays : null,
             CreatedAt = now,
             UpdatedAt = now
         };
@@ -265,9 +270,13 @@ public sealed class InspectionRequest
         var missing = new List<string>();
         if (string.IsNullOrWhiteSpace(ClientName)) missing.Add("clientName");
         if (string.IsNullOrWhiteSpace(Location)) missing.Add("location");
-        if (Items.Count == 0) missing.Add("items");
+        // Machines, a man day, or both: either is enough to price a quotation.
+        if (!HasSomethingToQuote) missing.Add("items");
         return missing;
     }
+
+    /// <summary>The request asks for at least one machine or a man day, so a quotation can price it.</summary>
+    public bool HasSomethingToQuote => Items.Count > 0 || ManDayDays is > 0;
 
     public bool CanEditDetails =>
         Triage == RequestTriage.Request && Status is JobStatus.RequestReceived or JobStatus.QuoteDraft;
@@ -508,12 +517,15 @@ public sealed class InspectionRequest
         return item;
     }
 
-    /// <summary>Takes a machine out of a job that is under way. A standard job keeps at least one machine.</summary>
+    /// <summary>
+    /// Takes a machine out of a job that is under way. A standard job keeps at least one machine, unless it also sold a man day (the inspector
+    /// then adds the machines found on site).
+    /// </summary>
     public RequestItem RemoveMachine(Guid itemId, Guid actorId)
     {
         EnsureMachinesCanChange();
         var item = FindItem(itemId);
-        if (Kind != RequestKind.ManDay && Items.Count == 1)
+        if (Kind != RequestKind.ManDay && ManDayDays is not > 0 && Items.Count == 1)
             throw new InvalidOperationException("The job needs at least one machine.");
 
         Items.Remove(item);
@@ -697,8 +709,8 @@ public sealed class InspectionRequest
         if (nextStatus == JobStatus.QuoteDraft && GetMissingFields() is { Count: > 0 } missing)
             throw new InvalidOperationException(
                 $"Complete the request before drafting a quote. Missing: {string.Join(", ", missing)}.");
-        if (nextStatus is JobStatus.QuoteSent or JobStatus.CounterOfferSent && (Items.Count == 0 || string.IsNullOrWhiteSpace(Location)))
-            throw new InvalidOperationException("At least one item and a location are required before quoting.");
+        if (nextStatus is JobStatus.QuoteSent or JobStatus.CounterOfferSent && (!HasSomethingToQuote || string.IsNullOrWhiteSpace(Location)))
+            throw new InvalidOperationException("At least one machine or a man day, and a location, are required before quoting.");
         if (nextStatus == JobStatus.CertificateSubmitted && InspectorId is null)
             throw new InvalidOperationException("An assigned inspector is required before certificate submission.");
         if (nextStatus == JobStatus.QuoteRejected && string.IsNullOrWhiteSpace(note))

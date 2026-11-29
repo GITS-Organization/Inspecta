@@ -64,7 +64,7 @@ public sealed class QuotationCompanyContentTests
         new QuotationContacts(
             ["21 Nakib Sherif Ramzy St, Smouha, Alexandria, Egypt", "522 Hassan Shafiq El-Masry, Al-Narges District, Cairo, Egypt"],
             ["+20 100 091 4066", "+20 109 998 3254"],
-            ["rewan.khattab@integrity-intl.com", "nada.ali@integrity-intl.com"],
+            [], // no fixed addresses since 2026-11-29: a quotation prints the email of the coordinator who prepared it
             "www.integrity-intl.com"));
 
     [Fact]

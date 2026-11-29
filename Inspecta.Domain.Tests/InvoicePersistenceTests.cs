@@ -20,7 +20,7 @@ public static class InvoiceTestData
     {
         var request = InspectionRequest.Create(
             client, "Cairo", null, [RequestItem.Create("Crane", 1)], coordinatorId ?? Guid.NewGuid(), managerId: companyId);
-        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), Actor, clientName: client);
+        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), Actor, clientName: client, requestNumber: "TEST/1/2026 rev01");
         quote.SetDraftDetails([QuoteItem.Create(Guid.NewGuid(), "Crane", 1, unitPrice, "Per Visit", "Crane inspection")], null, null);
         quote.Send();
         quote.RecordClientDecision(QuoteStatus.Accepted);
@@ -228,7 +228,7 @@ public sealed class InvoicePersistenceTests : IDisposable
         var request = InspectionRequest.Create(
             "Mail client", "Cairo", null, [RequestItem.Create("Crane", 1)], coordinatorId, managerId: company,
             source: RequestSource.Email, emailFrom: "buyer@example.com");
-        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), InvoiceTestData.Actor, clientName: "Mail client");
+        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), InvoiceTestData.Actor, clientName: "Mail client", requestNumber: "TEST/1/2026 rev01");
         quote.SetDraftDetails([QuoteItem.Create(Guid.NewGuid(), "Crane", 1, 5_000, "Per Visit")], null, null);
         quote.Send();
         quote.RecordClientDecision(QuoteStatus.Accepted);

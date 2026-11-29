@@ -116,8 +116,14 @@ public sealed class Quote
     /// <summary>A sent quotation the client did not answer within its validity period.</summary>
     public bool IsExpired => Status == QuoteStatus.Open && SentAt is not null && ValidUntil < DateTimeOffset.UtcNow;
 
-    /// <summary>Reference printed on the document, for example <c>QT-2026-1A2B3C rev01</c>. Editable while the quote is a draft.</summary>
-    public string ProposalNumber => RequestNumber ?? $"{Id.ToString("N")[..8].ToUpperInvariant()} rev{Version:D2}";
+    /// <summary>
+    /// Reference printed on the document, for example <c>INT/417/2026 rev01</c>, typed by the coordinator while the quote is a draft. Empty until
+    /// then: a new quotation gets no number of its own and cannot be sent without one. A revision continues the number of the one it replaces.
+    /// </summary>
+    public string ProposalNumber => RequestNumber ?? string.Empty;
+
+    /// <summary>The coordinator has typed the quotation number (or it was carried over from the revision before).</summary>
+    public bool HasProposalNumber => !string.IsNullOrWhiteSpace(RequestNumber);
 
     public IReadOnlyList<QuoteItem> GetItems() =>
         JsonSerializer.Deserialize<List<QuoteItem>>(ItemsJson, JsonOptions)
@@ -169,9 +175,8 @@ public sealed class Quote
             Version = version,
             QuotationNumber = number,
             ContactName = string.IsNullOrWhiteSpace(contactName) ? null : contactName.Trim(),
-            RequestNumber = string.IsNullOrWhiteSpace(requestNumber)
-                ? $"{number} rev{version:D2}"
-                : requestNumber.Trim(),
+            // No number is made up: the coordinator types the company's own reference before sending.
+            RequestNumber = string.IsNullOrWhiteSpace(requestNumber) ? null : requestNumber.Trim(),
             AmountPiastres = amountPiastres,
             SubtotalPiastres = subtotalPiastres ?? amountPiastres,
             ValidUntil = validUntil,
@@ -339,20 +344,30 @@ public sealed class Quote
         UpdatedAt = SupersededAt.Value;
     }
 
-    /// <summary>Proposal number for the next revision: keeps the reference and bumps the trailing <c>revNN</c>.</summary>
-    public static string NextRevisionNumber(string previousNumber, int version)
+    /// <summary>
+    /// Proposal number for the next revision: keeps the reference and adds one to the trailing <c>revNN</c> the coordinator typed (rev03 becomes
+    /// rev04); a number without one gets <c>rev</c> plus <paramref name="version"/>. Without a number to continue there is none: the coordinator
+    /// types it.
+    /// </summary>
+    public static string? NextRevisionNumber(string? previousNumber, int version)
     {
-        var suffix = $" rev{version:D2}";
+        if (string.IsNullOrWhiteSpace(previousNumber)) return null;
         var match = System.Text.RegularExpressions.Regex.Match(
-            previousNumber ?? string.Empty, @"^(?<base>.*?)\s*rev\d+\s*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        var reference = match.Success ? match.Groups["base"].Value.Trim() : (previousNumber ?? string.Empty).Trim();
-        return reference.Length == 0 ? suffix.Trim() : reference + suffix;
+            previousNumber, @"^(?<base>.*?)\s*rev(?<n>\d{1,6})\s*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase,
+            TimeSpan.FromMilliseconds(100));
+        var next = match.Success ? int.Parse(match.Groups["n"].Value, System.Globalization.CultureInfo.InvariantCulture) + 1 : version;
+        var reference = match.Success ? match.Groups["base"].Value.Trim() : previousNumber.Trim();
+        var suffix = $"rev{next:D2}";
+        var number = reference.Length == 0 ? suffix : $"{reference} {suffix}";
+        return number.Length > MaxProposalNumberLength ? null : number;
     }
 
     /// <summary>Marks the quotation as sent to the client. Every item must be priced. <paramref name="companyContentJson"/> is what the PDF was drawn with (see <see cref="CompanyContentJson"/>).</summary>
     public void Send(string? companyContentJson = null)
     {
         EnsureEditable();
+        if (!HasProposalNumber)
+            throw new InvalidOperationException("Enter the quotation number before the quote is sent.");
         if (GetItems().Count == 0)
             throw new InvalidOperationException("A quote must contain at least one item before it is sent.");
         if (GetUnpricedItems().Count > 0)

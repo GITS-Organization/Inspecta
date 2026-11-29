@@ -195,7 +195,7 @@ public static class WorkflowDocs
         [Key<MachineInspectionController>(nameof(MachineInspectionController.EditMachine))] = new(8.8, "Queue 8e · Change a machine of the job",
             "**How:** `PUT /quotation-queue/{requestId}/machines/{requestItemId}/details` with `name`, `quantity`, `type`, `capacity`, `serialNumber`, `manufacturer`, `model`, `location`, `issueDescription`. Same people and window as step 8d. `409 certificate_locked` once its certificate is submitted. Values the inspector already saved in the certificate form are not overwritten."),
         [Key<MachineInspectionController>(nameof(MachineInspectionController.RemoveMachine))] = new(8.9, "Queue 8f · Remove a machine from the job",
-            "**How:** `DELETE /quotation-queue/{requestId}/machines/{requestItemId}`. Only before its certificate was started (`409 machine_already_started` after); a standard job keeps at least one machine. Same people and window as step 8d."),
+            "**How:** `DELETE /quotation-queue/{requestId}/machines/{requestItemId}`. Only before its certificate was started (`409 machine_already_started` after); a standard job keeps at least one machine, unless it also sold a man day. Same people and window as step 8d."),
         [Key<MachineInspectionController>(nameof(MachineInspectionController.DivideMachine))] = new(8.55, "Queue 8b2 · Divide a gear into certificates",
             """
             **When:** the inspector decides on site how many certificates a gear becomes (1000 slings: 7 certificates). **Who:** the inspector of the job, its coordinator, the technical manager, Admin, while the job is under way.

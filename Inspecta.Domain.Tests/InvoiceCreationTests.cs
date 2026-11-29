@@ -45,6 +45,7 @@ public sealed class InvoiceCreationTests
 
     private static UpdateQuoteRequest Priced(QuotationTests.Fixture fixture, decimal? discount = null) => new()
     {
+        ProposalNumber = "INT/417/2026 rev01",
         Items =
         [
             new UpdateQuoteItem { RequestItemId = fixture.Crane.Id, UnitPricePiastres = 1_200_000 },

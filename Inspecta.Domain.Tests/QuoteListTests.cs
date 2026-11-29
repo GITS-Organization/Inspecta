@@ -206,6 +206,7 @@ public sealed class QuoteListTests
 
         public UpdateQuoteRequest Prices(long crane, long receiver) => new()
         {
+            ProposalNumber = "INT/417/2026 rev01",
             Items =
             [
                 new UpdateQuoteItem { RequestItemId = Crane.Id, UnitPricePiastres = crane },

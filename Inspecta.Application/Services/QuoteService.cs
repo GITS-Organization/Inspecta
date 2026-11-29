@@ -454,7 +454,8 @@ public sealed class QuoteService(
             quote.SetDiscount(percent);
         if (update.VatPercent is { } vatPercent)
             quote.SetVat(vatPercent);
-        if (update.ProposalNumber is not null)
+        // An empty box (the number not typed yet) keeps what is there; it never clears a number.
+        if (!string.IsNullOrWhiteSpace(update.ProposalNumber))
             quote.SetProposalNumber(update.ProposalNumber);
 
         await quoteRepository.SaveAsync(cancellationToken);
@@ -584,8 +585,11 @@ public sealed class QuoteService(
     private static QuoteEmailDraft? ToDraft(SendQuoteEmailRequest? email) =>
         email is null ? null : new QuoteEmailDraft(email.SentTo, email.Cc, email.Subject, email.Message, ExtraEmailAttachments.Decode(email.Attachments));
 
+    private const string MissingNumber = "Enter the quotation number first.";
+
     private static void AddUnpriced(Quote quote, List<string> blockers)
     {
+        if (!quote.HasProposalNumber) blockers.Add(MissingNumber);
         var unpriced = quote.GetUnpricedItems();
         if (unpriced.Count > 0)
             blockers.Add("Set a price for every item first: " + string.Join(", ", unpriced.Select(item => item.Description ?? item.Type)) + ".");
@@ -716,6 +720,7 @@ public sealed class QuoteService(
 
     private static void EnsureAllItemsPriced(Quote quote)
     {
+        if (!quote.HasProposalNumber) throw new ArgumentException(MissingNumber);
         var unpriced = quote.GetUnpricedItems();
         if (unpriced.Count > 0)
             throw new ArgumentException(

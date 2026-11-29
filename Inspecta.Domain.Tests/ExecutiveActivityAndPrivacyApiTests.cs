@@ -84,7 +84,7 @@ public sealed class ExecutiveActivityAndPrivacyApiTests(ApiHttpTests.Api api) : 
         var request = InspectionRequest.Create("Private Steel", "Secret site address", client, [RequestItem.Create("Crane", 1, issueDescription: "secret crack in the boom")], world.Coordinator.Id,
             managerId: world.Company.Id, subject: "Private subject line", accessNotes: "gate code 1234", emailFrom: "secret@private.example");
         request.UseReviewer(world.Manager.Id);
-        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), world.Coordinator.Id, clientName: "Private Steel");
+        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), world.Coordinator.Id, clientName: "Private Steel", requestNumber: "TEST/1/2026 rev01");
         quote.SetDraftDetails([QuoteItem.Create(Guid.NewGuid(), "Crane", 1, 800_000, "Per Visit", "Crane inspection")], "private message to the client", null,
             notes: ["private commercial note"], scopeOfWork: ["private scope of work"]);
         quote.Send();

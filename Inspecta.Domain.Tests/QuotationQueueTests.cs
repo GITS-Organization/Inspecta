@@ -338,6 +338,7 @@ public sealed class QuotationQueueTests
             var quote = await Quotes.Service.CreateAsync(Request.Id, CoordinatorId, "coordinator", new CreateQuoteRequest());
             await Quotes.Service.UpdateAsync(Request.Id, quote.Id, CoordinatorId, "coordinator", new UpdateQuoteRequest
             {
+                ProposalNumber = "INT/417/2026 rev01",
                 Items =
                 [
                     new UpdateQuoteItem { RequestItemId = Crane.Id, UnitPricePiastres = 1_200_000 },

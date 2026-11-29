@@ -55,7 +55,7 @@ public sealed class ExecutiveDataSourceTests : IDisposable
         db.Entry(machine).Property(nameof(Item.NextInspectionDueAt)).CurrentValue = (DateTimeOffset?)DateTimeOffset.UtcNow.AddDays(10);
         db.Entry(machine).Property(nameof(Item.LastInspectionResult)).CurrentValue = (CertificateResult?)CertificateResult.SafeToOperate;
         db.SaveChanges();
-        var ownQuote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), coordinator.Id, clientName: client.Name);
+        var ownQuote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), coordinator.Id, clientName: client.Name, requestNumber: "TEST/1/2026 rev01");
         ownQuote.SetDraftDetails([QuoteItem.Create(Guid.NewGuid(), "Crane", 1, 10_000, "Per Visit", "secret scope text")], "private message", null);
         ownQuote.SetVat(14m);
         ownQuote.Send();
@@ -75,7 +75,7 @@ public sealed class ExecutiveDataSourceTests : IDisposable
 
     private static Quote AcceptedCopy(InspectionRequest request, Guid actor, string client)
     {
-        var accepted = Quote.Create(request.Id, 2, 0, DateTimeOffset.UtcNow.AddDays(10), actor, clientName: client);
+        var accepted = Quote.Create(request.Id, 2, 0, DateTimeOffset.UtcNow.AddDays(10), actor, clientName: client, requestNumber: "TEST/1/2026 rev01");
         accepted.SetDraftDetails([QuoteItem.Create(Guid.NewGuid(), "Crane", 1, 10_000, "Per Visit")], null, null);
         accepted.Send();
         accepted.RecordClientDecision(QuoteStatus.Accepted);

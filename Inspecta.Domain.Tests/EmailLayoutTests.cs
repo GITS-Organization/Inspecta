@@ -46,7 +46,7 @@ public sealed class EmailLayoutTests
         Assert.StartsWith("Dears,", email.Text);
         foreach (var expected in new[]
                  {
-                     "With Appreciation,", "H.Samy", "Hager Samy", "Business Coordinator", "+20 1035945426", "hager.samy@integrity-intl.com",
+                     "Hager Samy", "Business Coordinator", "Integrity International for Inspection", "+20 1035945426", "hager.samy@integrity-intl.com",
                      "21 Nakib Sharif Ramzy st, Smouha, Alexandria, Egypt", "https://www.integrity-intl.com"
                  })
         {
@@ -78,7 +78,7 @@ public sealed class EmailLayoutTests
 
         var email = EmailLayout.Build("Regards,", Signature(), original);
 
-        Assert.True(email.Text.IndexOf("With Appreciation,", StringComparison.Ordinal) < email.Text.IndexOf("From: Buyer <buyer@alnoor.com>", StringComparison.Ordinal));
+        Assert.True(email.Text.IndexOf("Hager Samy", StringComparison.Ordinal) < email.Text.IndexOf("From: Buyer <buyer@alnoor.com>", StringComparison.Ordinal));
         Assert.Contains("Subject: Certificates Format", email.Text);
         Assert.Contains("Cc: Rewan <rewan@integrity-intl.com>", email.Text);
         Assert.Contains("Tuesday, 27 October 2026 at", email.Text);
@@ -109,12 +109,43 @@ public sealed class EmailLayoutTests
         Assert.Contains("&lt;script&gt;", email.Html);
     }
 
-    [Theory]
-    [InlineData("Hager Samy", "H.Samy")]
-    [InlineData("Eng. Hager Samy", "H.Samy")]
-    [InlineData("Ahmed", "Ahmed")]
-    public void TheShortNameIsTheInitialAndTheLastName(string fullName, string expected) =>
-        Assert.Equal(expected, EmailLayout.ShortName(fullName));
+    [Fact]
+    public void TheEmailFollowsTheCompanyStandardWithTheLogoBesideTheDetailsBothOfficesAndTheValuesRow()
+    {
+        var branding = Branding with
+        {
+            MoreAddresses = ["522 Hassan Shafiq El-Masry, Al-Narges District, Cairo, Egypt"],
+            Taglines = [new EmailTagline("✓", "Inspection Excellence", "Integrity in Every Inspection."), new EmailTagline("♻", "Environmental Sustainability")]
+        };
+        var email = EmailLayout.Build("Dears,", Signature() with { Branding = branding }, original: null);
+
+        // Times New Roman, 13 pt, black for the whole email; no closing line is made up for the coordinator.
+        Assert.StartsWith("<div style=\"font-family:'Times New Roman',Times,serif;font-size:13pt;color:#000000", email.Html);
+        Assert.DoesNotContain("With Appreciation", email.Html);
+        Assert.DoesNotContain("With Appreciation", email.Text);
+        // The logo sits in its own cell, left of the line that separates it from the person.
+        Assert.True(email.Html.IndexOf("cid:inspecta-logo", StringComparison.Ordinal) < email.Html.IndexOf("border-left:1.5px solid", StringComparison.Ordinal));
+        // In the details cell: the name, then the job title, then the company (the logo's alt text comes earlier and is not counted).
+        var details = email.Html[email.Html.IndexOf("border-left:1.5px solid", StringComparison.Ordinal)..];
+        Assert.True(details.IndexOf("Hager Samy", StringComparison.Ordinal) < details.IndexOf("Business Coordinator", StringComparison.Ordinal));
+        Assert.True(details.IndexOf("Business Coordinator", StringComparison.Ordinal) < details.IndexOf("Integrity International for Inspection", StringComparison.Ordinal));
+        foreach (var expected in new[] { "522 Hassan Shafiq El-Masry, Al-Narges District, Cairo, Egypt", "Inspection Excellence", "Integrity in Every Inspection.", "Environmental Sustainability" })
+        {
+            Assert.Contains(expected, email.Html);
+            Assert.Contains(expected, email.Text);
+        }
+
+        Assert.Contains(">integrity-intl.com</a>", email.Html);
+    }
+
+    [Fact]
+    public void ACompanyWithoutValuesOrMoreOfficesPrintsNeither()
+    {
+        var email = EmailLayout.Build("Dears,", Signature(), original: null);
+
+        Assert.DoesNotContain("Inspection Excellence", email.Html);
+        Assert.DoesNotContain("padding-left:1.45em", email.Html);
+    }
 
     [Fact]
     public void ACoordinatorSignsWithTheTitleOfTheirRoleAndWithoutBrandingNothingIsAdded()

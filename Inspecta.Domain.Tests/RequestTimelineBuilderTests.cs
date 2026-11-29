@@ -51,7 +51,7 @@ public sealed class RequestTimelineBuilderTests
         var sentAt = DateTimeOffset.UtcNow;
         var request = NewRequest((null, JobStatus.RequestReceived, 0, null));
         request.History.Add(JobStatusHistory.Create(request.Id, JobStatus.RequestReceived, JobStatus.QuoteSent, Coordinator, sentAt, null));
-        var quote = Quote.Create(request.Id, 1, 0, sentAt.AddDays(10), Coordinator);
+        var quote = Quote.Create(request.Id, 1, 0, sentAt.AddDays(10), Coordinator, requestNumber: "TEST/1/2026 rev01");
         quote.SetDraftDetails([QuoteItem.Create(Guid.NewGuid(), "Crane", 1, 500_000, "Per Visit")], null, null);
         quote.SetDiscount(10m);
         quote.Send();
@@ -68,7 +68,7 @@ public sealed class RequestTimelineBuilderTests
     public void ASentQuotationThatTheHistoryDoesNotShowGetsItsOwnEvent()
     {
         var request = NewRequest((null, JobStatus.RequestReceived, 0, null));
-        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), Coordinator);
+        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), Coordinator, requestNumber: "TEST/1/2026 rev01");
         quote.SetDraftDetails([QuoteItem.Create(Guid.NewGuid(), "Crane", 1, 100_000, "Per Visit")], null, null);
         quote.Send();
 
@@ -82,7 +82,7 @@ public sealed class RequestTimelineBuilderTests
     {
         var request = NewRequest((null, JobStatus.RequestReceived, 0, null));
         request.ReviewComments.Add(ReviewComment.Create(request.Id, null, Manager, "Hassan Manager", "Fix the serial number", Start.AddHours(5)));
-        var revision = Quote.Create(request.Id, 2, 90_000, DateTimeOffset.UtcNow.AddDays(10), Coordinator, createdAt: Start.AddHours(2));
+        var revision = Quote.Create(request.Id, 2, 90_000, DateTimeOffset.UtcNow.AddDays(10), Coordinator, createdAt: Start.AddHours(2), requestNumber: "TEST/1/2026 rev01");
         var sent = new OutboundEmailSummary(revision.Id, OutboundEmailKind.Offer, OutboundEmailStatus.Sent, "client@acme.test", 1, Start.AddHours(3), null, Start.AddHours(3), Subject: "Offer");
         var failed = new OutboundEmailSummary(revision.Id, OutboundEmailKind.Offer, OutboundEmailStatus.Failed, "client@acme.test", 1, null, "Mailbox full", Start.AddHours(4));
         var pending = new OutboundEmailSummary(revision.Id, OutboundEmailKind.Offer, OutboundEmailStatus.Pending, "client@acme.test", 0, null, null, Start.AddHours(4));
