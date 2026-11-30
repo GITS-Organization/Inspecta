@@ -67,11 +67,11 @@ public sealed class LoginThrottleTests : IDisposable
         }
     }
 
-    private async Task<AuthResult> Login(LoginAttemptTracker tracker, string email, string password, IPasswordService? passwords = null)
+    private async Task<AuthResult> Login(LoginAttemptTracker tracker, string email, string password, IPasswordService? passwords = null, string? from = null)
     {
         await using var db = CreateContext();
         var service = new AuthService(new EfUserRepository(db), passwords ?? new IdentityPasswordService(), new FixedTokens(), tracker);
-        return await service.LoginAsync(new LoginRequest { Email = email, Password = password });
+        return await service.LoginAsync(new LoginRequest { Email = email, Password = password }, default, from);
     }
 
     [Fact]
@@ -92,6 +92,28 @@ public sealed class LoginThrottleTests : IDisposable
         Assert.Equal("too_many_attempts", (await Assert.ThrowsAsync<AuthException>(() => Login(tracker, "staff@example.com", Password))).Code);
         clock.Now = clock.Now.AddMinutes(2);
         Assert.Equal("token", (await Login(tracker, "staff@example.com", Password)).AccessToken);
+    }
+
+    [Fact]
+    public async Task AStrangerCannotLockTheRealPersonOutFromTheirOwnAddress()
+    {
+        var tracker = new LoginAttemptTracker(clock);
+        for (var attempt = 0; attempt < LoginAttemptTracker.MaxFailures; attempt++)
+            await Assert.ThrowsAsync<AuthException>(() => Login(tracker, "staff@example.com", "wrong-" + attempt, from: "203.0.113.9"));
+
+        // The stranger's address is locked, even for the right password; the real person on another address signs in.
+        Assert.Equal("too_many_attempts", (await Assert.ThrowsAsync<AuthException>(() => Login(tracker, "staff@example.com", Password, from: "203.0.113.9"))).Code);
+        Assert.Equal("token", (await Login(tracker, "staff@example.com", Password, from: "198.51.100.7")).AccessToken);
+    }
+
+    [Fact]
+    public async Task GuessingFromManyAddressesStillLocksTheEmailAfterThirtyFailures()
+    {
+        var tracker = new LoginAttemptTracker(clock);
+        for (var attempt = 0; attempt < LoginAttemptTracker.MaxFailuresAllAddresses; attempt++)
+            await Assert.ThrowsAsync<AuthException>(() => Login(tracker, "staff@example.com", "wrong-" + attempt, from: "10.0." + (attempt / 4) + "." + (attempt % 4)));
+
+        Assert.Equal("too_many_attempts", (await Assert.ThrowsAsync<AuthException>(() => Login(tracker, "staff@example.com", Password, from: "198.51.100.7"))).Code);
     }
 
     [Fact]

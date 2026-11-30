@@ -5,7 +5,7 @@ namespace Inspecta.Application.Interfaces;
 
 public interface IAuthService
 {
-    Task<AuthResult> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default);
+    Task<AuthResult> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default, string? clientAddress = null);
     Task<AuthResult> RefreshTokenAsync(RefreshTokenRequest request, CancellationToken cancellationToken = default);
     Task<AuthUserResponse?> GetUserAsync(Guid userId, CancellationToken cancellationToken = default);
     Task LogoutAsync(Guid userId, string? refreshToken, CancellationToken cancellationToken = default);

@@ -50,11 +50,12 @@ public class AuthService : IAuthService
         _standIn = SharedStandIn(passwordService);
     }
 
-    public async Task<AuthResult> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
+    public async Task<AuthResult> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default, string? clientAddress = null)
     {
         var email = request.Email.Trim().ToLowerInvariant();
-        // Guessing is slowed down per email, known or not, so the lock tells an attacker nothing about who has an account.
-        if (_attempts.LockedFor(email) is { } wait)
+        // Guessing is slowed down per email and address, known email or not, so the lock tells an attacker nothing about who has an account
+        // and a stranger cannot lock the real person out from their own address.
+        if (_attempts.LockedFor(email, clientAddress) is { } wait)
         {
             var minutes = Math.Max(1, (int)Math.Ceiling(wait.TotalMinutes));
             throw new AuthException(
@@ -71,11 +72,11 @@ public class AuthService : IAuthService
 
         if (user is null || !_passwordService.Verify(user, request.Password))
         {
-            _attempts.RecordFailure(email);
+            _attempts.RecordFailure(email, clientAddress);
             throw new AuthException("invalid_credentials", "Email or password is incorrect.");
         }
 
-        _attempts.RecordSuccess(email);
+        _attempts.RecordSuccess(email, clientAddress);
 
         if (!user.IsActive)
         {
