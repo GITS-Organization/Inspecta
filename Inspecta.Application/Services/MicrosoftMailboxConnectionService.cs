@@ -9,7 +9,7 @@ using Inspecta.Domain.Enums;
 namespace Inspecta.Application.Services;
 
 /// <summary>What the sign-in link remembers: who started it, the PKCE secret, and when it stops being valid. It travels encrypted.</summary>
-public sealed record MicrosoftConnectionState(Guid CoordinatorId, Guid ManagerId, string CodeVerifier, DateTimeOffset ExpiresAt);
+public sealed record MicrosoftConnectionState(Guid CoordinatorId, Guid ManagerId, string CodeVerifier, DateTimeOffset ExpiresAt, bool OwnLink = false);
 
 public sealed class MicrosoftMailboxConnectionService(
     IUserRepository userRepository,
@@ -28,7 +28,7 @@ public sealed class MicrosoftMailboxConnectionService(
     {
         var coordinator = await ActiveTeamAsync(coordinatorId, cancellationToken)
             ?? throw new AuthException("coordinator_not_found", "An active coordinator of an active team is needed.", 404);
-        return Start(coordinator);
+        return Start(coordinator, ownLink: true);
     }
 
     public async Task<StartMicrosoftConnectionResponse> StartForAsync(Guid managerId, Guid coordinatorId, CancellationToken cancellationToken = default)
@@ -39,7 +39,7 @@ public sealed class MicrosoftMailboxConnectionService(
         return Start(coordinator);
     }
 
-    private StartMicrosoftConnectionResponse Start(AppUser coordinator)
+    private StartMicrosoftConnectionResponse Start(AppUser coordinator, bool ownLink = false)
     {
         if (!microsoft.IsConfigured)
             throw new AuthException("microsoft_not_configured", "Connecting an Outlook mailbox is not set up on this server yet.", 503);
@@ -47,7 +47,7 @@ public sealed class MicrosoftMailboxConnectionService(
         var verifier = Base64Url(RandomNumberGenerator.GetBytes(48));
         var challenge = Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
         var state = secretProtector.Protect(JsonSerializer.Serialize(
-            new MicrosoftConnectionState(coordinator.Id, coordinator.ManagerId!.Value, verifier, time.GetUtcNow().Add(StateLifetime))));
+            new MicrosoftConnectionState(coordinator.Id, coordinator.ManagerId!.Value, verifier, time.GetUtcNow().Add(StateLifetime), ownLink)));
         return new StartMicrosoftConnectionResponse(microsoft.BuildAuthorizationUrl(state, challenge));
     }
 
@@ -83,6 +83,13 @@ public sealed class MicrosoftMailboxConnectionService(
         var companyDomain = DomainOf(await CompanyMailAddressAsync(team, cancellationToken));
         if (!options.AllowAnyDomain && !string.Equals(DomainOf(tokens.MailboxAddress), companyDomain, StringComparison.OrdinalIgnoreCase))
             return Failed("mailbox_domain_mismatch", $"This mailbox is on {DomainOf(tokens.MailboxAddress)}, but the company mailboxes are on {companyDomain}.");
+
+        // A link a coordinator started for themselves may be forwarded to a colleague of the same domain; it only connects the coordinator's own
+        // address (or the mailbox already connected, when reconnecting). The company admin's link, made to be passed on, keeps the domain rule.
+        if (remembered.OwnLink && !options.AllowAnyDomain &&
+            !string.Equals(tokens.MailboxAddress, team.Email, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(tokens.MailboxAddress, (await configRepository.GetByCoordinatorAsync(remembered.CoordinatorId, cancellationToken))?.EmailUsername, StringComparison.OrdinalIgnoreCase))
+            return Failed("mailbox_not_yours", "This sign-in link connects only your own mailbox. Sign in with your own account, or ask your company admin to start the connection.");
 
         var encrypted = secretProtector.Protect(tokens.RefreshToken);
         var microsoftTenant = string.IsNullOrWhiteSpace(tokens.MicrosoftTenantId) ? "unknown" : tokens.MicrosoftTenantId;

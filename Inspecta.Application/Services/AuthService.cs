@@ -19,6 +19,22 @@ public class AuthService : IAuthService
     // A stand-in account for an email nobody has: its password is checked all the same, so an unknown email takes as long to refuse as a known one.
     private readonly Lazy<(AppUser User, string Hash)> _standIn;
 
+    // One stand-in hash for the whole process (made once), so an unknown email costs the same single check as a known one.
+    private static Lazy<(AppUser User, string Hash)>? sharedStandIn;
+    private static readonly object StandInLock = new();
+
+    private static Lazy<(AppUser User, string Hash)> SharedStandIn(IPasswordService passwordService)
+    {
+        lock (StandInLock)
+            return sharedStandIn ??= new Lazy<(AppUser User, string Hash)>(() =>
+            {
+                var user = AppUser.Create("stand-in@invalid.local", "Stand In", UserRole.Inspector);
+                var hash = passwordService.Hash(user, Guid.NewGuid().ToString("N"));
+                user.SetPasswordHash(hash);
+                return (user, hash);
+            });
+    }
+
     public AuthService(
         IUserRepository userRepository,
         IPasswordService passwordService,
@@ -31,13 +47,7 @@ public class AuthService : IAuthService
         _passwordService = passwordService;
         _accessTokenService = accessTokenService;
         _attempts = attempts;
-        _standIn = new Lazy<(AppUser, string)>(() =>
-        {
-            var user = AppUser.Create("stand-in@invalid.local", "Stand In", UserRole.Inspector);
-            var hash = passwordService.Hash(user, Guid.NewGuid().ToString("N"));
-            user.SetPasswordHash(hash);
-            return (user, hash);
-        });
+        _standIn = SharedStandIn(passwordService);
     }
 
     public async Task<AuthResult> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)

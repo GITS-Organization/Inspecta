@@ -13,7 +13,7 @@ public sealed class OpenApiExportTests(ApiHttpTests.Api api) : IClassFixture<Api
         if (string.IsNullOrWhiteSpace(target)) return;
 
         api.EnsureSeeded();
-        var json = await api.CreateClient().GetStringAsync("/swagger/v1/swagger.json");
+        var json = await api.WithWebHostBuilder(builder => builder.UseSetting("Swagger:Enabled", "true")).CreateClient().GetStringAsync("/swagger/v1/swagger.json");
 
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(target))!);
         await File.WriteAllTextAsync(target, json);

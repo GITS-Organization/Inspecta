@@ -16,22 +16,40 @@ public sealed class ClientCertificateService(
     /// <summary>The issuer of a certificate drawn with the built-in identity of the first customer.</summary>
     public const string Issuer = "Integrity International Inspection";
 
-    public async Task<IReadOnlyList<ClientCertificateResponse>> ListAsync(Guid clientId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<ClientCertificateResponse>> ListAsync(Guid clientId, Guid? actorId = null, string? role = null, CancellationToken cancellationToken = default)
     {
         if (await clientRepository.GetByIdAsync(clientId, tracking: false, cancellationToken) is null)
             throw new KeyNotFoundException("Client was not found.");
-        return await MapAsync(certificateFiles, await certificateFiles.ListForClientAsync(clientId, cancellationToken), cancellationToken);
+        return await MapAsync(certificateFiles, await VisibleAsync(clientId, actorId, role, cancellationToken), cancellationToken);
     }
 
     /// <summary>One page of the client's archive (newest first) with the total; the rows after the page are never mapped.</summary>
     public async Task<Contracts.PagedList<ClientCertificateResponse>> ListPageAsync(
-        Guid clientId, int offset, int limit, CancellationToken cancellationToken = default)
+        Guid clientId, int offset, int limit, Guid? actorId = null, string? role = null, CancellationToken cancellationToken = default)
     {
         if (await clientRepository.GetByIdAsync(clientId, tracking: false, cancellationToken) is null)
             throw new KeyNotFoundException("Client was not found.");
-        var all = await certificateFiles.ListForClientAsync(clientId, cancellationToken);
+        var all = await VisibleAsync(clientId, actorId, role, cancellationToken);
         var page = all.Skip(offset).Take(limit).ToArray();
         return new Contracts.PagedList<ClientCertificateResponse>(await MapAsync(certificateFiles, page, cancellationToken), all.Count);
+    }
+
+    // A coordinator sees only the certificates of the requests they own (the same rule as the client history); managers and the platform owner
+    // see the whole client.
+    private async Task<IReadOnlyList<IssuedCertificateSummary>> VisibleAsync(Guid clientId, Guid? actorId, string? role, CancellationToken cancellationToken)
+    {
+        var all = await certificateFiles.ListForClientAsync(clientId, cancellationToken);
+        if (role is null || role is "admin" or "technical_manager") return all; // no role: an internal caller (the controller always passes the token's role)
+        if (role != "coordinator" || actorId is not Guid coordinatorId) return [];
+        var owned = (await clientRepository.GetRequestHistoryAsync(clientId, cancellationToken))
+            .Where(request => RequestAccess.IsVisible(request, coordinatorId, role)).Select(request => request.Id).ToHashSet();
+        return all.Where(file => owned.Contains(file.RequestId)).ToArray();
+    }
+
+    private async Task EnsureVisibleAsync(Guid clientId, Guid fileId, Guid? actorId, string? role, CancellationToken cancellationToken)
+    {
+        if (role is not (null or "admin" or "technical_manager") && actorId is not null && (await VisibleAsync(clientId, actorId, role, cancellationToken)).All(file => file.Id != fileId))
+            throw new KeyNotFoundException("Certificate was not found.");
     }
 
     /// <summary>The rows of the archive, each with how and when it reached the client (empty until it is handed over).</summary>
@@ -49,16 +67,18 @@ public sealed class ClientCertificateService(
             .ToArray();
     }
 
-    public async Task<PdfFile> GetPdfAsync(Guid clientId, Guid fileId, CancellationToken cancellationToken = default)
+    public async Task<PdfFile> GetPdfAsync(Guid clientId, Guid fileId, Guid? actorId = null, string? role = null, CancellationToken cancellationToken = default)
     {
+        await EnsureVisibleAsync(clientId, fileId, actorId, role, cancellationToken);
         var file = await certificateFiles.GetForClientAsync(clientId, fileId, cancellationToken)
             ?? throw new KeyNotFoundException("Certificate was not found.");
         return new PdfFile(file.Content, file.FileName);
     }
 
     /// <summary>The QR code of an issued certificate (the one printed on it) as a PNG, to send to the client.</summary>
-    public async Task<DownloadFile> GetQrCodeAsync(Guid clientId, Guid fileId, CancellationToken cancellationToken = default)
+    public async Task<DownloadFile> GetQrCodeAsync(Guid clientId, Guid fileId, Guid? actorId = null, string? role = null, CancellationToken cancellationToken = default)
     {
+        await EnsureVisibleAsync(clientId, fileId, actorId, role, cancellationToken);
         var file = await certificateFiles.GetForClientAsync(clientId, fileId, cancellationToken)
             ?? throw new KeyNotFoundException("Certificate was not found.");
         if (string.IsNullOrWhiteSpace(file.QrData) || qrCodes is null)

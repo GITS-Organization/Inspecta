@@ -15,6 +15,7 @@ namespace Inspecta.Api.BackgroundServices;
 public sealed partial class EmailSyncBackgroundService
 {
     private const int MaxImportAttempts = 5;
+    private const uint MaxMessageBytes = 40 * 1024 * 1024;
     private static readonly ConcurrentDictionary<(Guid CoordinatorId, long Uid), int> FailedImports = new();
     private static readonly KeyedGate<Guid> TeamPromotion = new();
 
@@ -110,6 +111,17 @@ public sealed partial class EmailSyncBackgroundService
                     cancellationToken.ThrowIfCancellationRequested();
                     try
                     {
+                        // The size is asked first: a huge message (or a hostile server answering with one) is never loaded into memory, which is shared
+                        // by every company. It is skipped, shown on the mailbox card, and the mailbox moves on.
+                        var summary = (await inbox.FetchAsync(new[] { uid }, MailKit.MessageSummaryItems.Size, cancellationToken)).FirstOrDefault();
+                        if (summary?.Size is uint size && size > MaxMessageBytes)
+                        {
+                            logger.LogWarning("Message UID {Uid} of coordinator {CoordinatorId} is {Size} bytes, over the limit; skipped.", uid.Id, config.CoordinatorId, size);
+                            importProblem = MailboxSyncFailures.ForImport(uid.Id, new InvalidOperationException("The email is larger than 40 MB and was not imported."));
+                            if (!blocked) advanceTo = uid.Id;
+                            continue;
+                        }
+
                         var message = await inbox.GetMessageAsync(uid, cancellationToken);
                         var incoming = ToIncomingEmail(message, uidValidity, uid.Id);
 

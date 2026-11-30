@@ -112,8 +112,10 @@ public sealed class MicrosoftConnectionHttpTests : IClassFixture<ApiHttpTests.Ap
     [Fact]
     public async Task StartReturnsTheMicrosoftUrlForACoordinator()
     {
-        using var host = Host(new FakeMicrosoft());
+        var microsoft = new FakeMicrosoft();
+        using var host = Host(microsoft);
         var user = NewCoordinator();
+        microsoft.Mailbox = user.Email; // a coordinator's own link connects their own address
         var coordinator = As(Client(host), await SignIn(Client(host), user.Email));
 
         var response = await coordinator.PostAsync("/api/v1/me/email-connection/microsoft/start", null);
@@ -155,8 +157,10 @@ public sealed class MicrosoftConnectionHttpTests : IClassFixture<ApiHttpTests.Ap
     [Fact]
     public async Task CallbackSavesAMicrosoftConfigWithAnEncryptedRefreshToken()
     {
-        using var host = Host(new FakeMicrosoft());
+        var microsoft = new FakeMicrosoft();
+        using var host = Host(microsoft);
         var user = NewCoordinator();
+        microsoft.Mailbox = user.Email; // a coordinator's own link connects their own address
         var coordinator = As(Client(host), await SignIn(Client(host), user.Email));
         var manager = await ManagerAsync(host);
 
@@ -164,12 +168,12 @@ public sealed class MicrosoftConnectionHttpTests : IClassFixture<ApiHttpTests.Ap
         var page = await CallBack(Client(host), state);
 
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
-        Assert.Contains("ahmed@example.com", await page.Content.ReadAsStringAsync());
+        Assert.Contains(user.Email, await page.Content.ReadAsStringAsync());
         var config = await ConfigOf(manager, user.Id);
         Assert.True(config.GetProperty("configured").GetBoolean());
         Assert.Equal("microsoft_oauth", config.GetProperty("authMode").GetString());
         Assert.Equal("connected", config.GetProperty("connectionStatus").GetString());
-        Assert.Equal("ahmed@example.com", config.GetProperty("emailUsername").GetString());
+        Assert.Equal(user.Email, config.GetProperty("emailUsername").GetString());
         Assert.DoesNotContain("refresh-secret-1", config.ToString());
         Assert.DoesNotContain("access-secret-1", config.ToString());
 
@@ -183,8 +187,10 @@ public sealed class MicrosoftConnectionHttpTests : IClassFixture<ApiHttpTests.Ap
     [Fact]
     public async Task CallbackWithATamperedStateIsRefused()
     {
-        using var host = Host(new FakeMicrosoft());
+        var microsoft = new FakeMicrosoft();
+        using var host = Host(microsoft);
         var user = NewCoordinator();
+        microsoft.Mailbox = user.Email; // a coordinator's own link connects their own address
         var coordinator = As(Client(host), await SignIn(Client(host), user.Email));
         var state = await StartAsync(coordinator);
         var tampered = state[..^2] + (state[^2] == 'A' ? "B" : "A") + state[^1];
@@ -199,8 +205,10 @@ public sealed class MicrosoftConnectionHttpTests : IClassFixture<ApiHttpTests.Ap
     [Fact]
     public async Task CallbackWithAnExpiredStateIsRefused()
     {
-        using var host = Host(new FakeMicrosoft());
+        var microsoft = new FakeMicrosoft();
+        using var host = Host(microsoft);
         var user = NewCoordinator();
+        microsoft.Mailbox = user.Email; // a coordinator's own link connects their own address
         var expired = host.Services.GetRequiredService<ISecretProtector>().Protect(JsonSerializer.Serialize(
             new MicrosoftConnectionState(user.Id, api.ManagerA, "verifier-1", DateTimeOffset.UtcNow.AddMinutes(-1))));
 
@@ -243,6 +251,21 @@ public sealed class MicrosoftConnectionHttpTests : IClassFixture<ApiHttpTests.Ap
     }
 
     [Fact]
+    public async Task ACoordinatorsOwnLinkOnlyConnectsTheirOwnMailboxNotAColleaguesOnTheSameDomain()
+    {
+        using var host = Host(new FakeMicrosoft { Mailbox = "ceo@example.com" });
+        var user = NewCoordinator();
+        var coordinator = As(Client(host), await SignIn(Client(host), user.Email));
+        var state = await StartAsync(coordinator);
+
+        var page = await CallBack(Client(host), state);
+
+        Assert.Equal(HttpStatusCode.BadRequest, page.StatusCode);
+        Assert.Contains("mailbox_not_yours", await page.Content.ReadAsStringAsync());
+        Assert.False((await ConfigOf(await ManagerAsync(host), user.Id)).GetProperty("configured").GetBoolean());
+    }
+
+    [Fact]
     public async Task CallbackAllowsAnyDomainWhenConfigured()
     {
         using var host = Host(new FakeMicrosoft { Mailbox = "tester@contoso.onmicrosoft.com" }, allowAnyDomain: true);
@@ -259,8 +282,10 @@ public sealed class MicrosoftConnectionHttpTests : IClassFixture<ApiHttpTests.Ap
     [Fact]
     public async Task CallbackWhenTheUserRefusedConsentShowsAMessageAndSavesNothing()
     {
-        using var host = Host(new FakeMicrosoft());
+        var microsoft = new FakeMicrosoft();
+        using var host = Host(microsoft);
         var user = NewCoordinator();
+        microsoft.Mailbox = user.Email; // a coordinator's own link connects their own address
         var coordinator = As(Client(host), await SignIn(Client(host), user.Email));
         var state = await StartAsync(coordinator);
 
@@ -274,8 +299,10 @@ public sealed class MicrosoftConnectionHttpTests : IClassFixture<ApiHttpTests.Ap
     [Fact]
     public async Task ACoordinatorSeesTheirOwnConnectionStatus()
     {
-        using var host = Host(new FakeMicrosoft());
+        var microsoft = new FakeMicrosoft();
+        using var host = Host(microsoft);
         var user = NewCoordinator();
+        microsoft.Mailbox = user.Email; // a coordinator's own link connects their own address
         var coordinator = As(Client(host), await SignIn(Client(host), user.Email));
 
         var before = await coordinator.GetAsync("/api/v1/me/email-connection");
@@ -288,7 +315,7 @@ public sealed class MicrosoftConnectionHttpTests : IClassFixture<ApiHttpTests.Ap
         Assert.True(after.GetProperty("configured").GetBoolean());
         Assert.Equal("microsoft_oauth", after.GetProperty("authMode").GetString());
         Assert.Equal("connected", after.GetProperty("connectionStatus").GetString());
-        Assert.Equal("ahmed@example.com", after.GetProperty("emailUsername").GetString());
+        Assert.Equal(user.Email, after.GetProperty("emailUsername").GetString());
     }
 
     [Fact]
@@ -306,8 +333,10 @@ public sealed class MicrosoftConnectionHttpTests : IClassFixture<ApiHttpTests.Ap
     [Fact]
     public async Task ADisconnectByTheManagerRemovesTheConfig()
     {
-        using var host = Host(new FakeMicrosoft());
+        var microsoft = new FakeMicrosoft();
+        using var host = Host(microsoft);
         var user = NewCoordinator();
+        microsoft.Mailbox = user.Email; // a coordinator's own link connects their own address
         var coordinator = As(Client(host), await SignIn(Client(host), user.Email));
         await CallBack(Client(host), await StartAsync(coordinator));
         var manager = await ManagerAsync(host);
@@ -321,8 +350,10 @@ public sealed class MicrosoftConnectionHttpTests : IClassFixture<ApiHttpTests.Ap
     [Fact]
     public async Task AnotherTeamsManagerGets404OnDisconnect()
     {
-        using var host = Host(new FakeMicrosoft());
+        var microsoft = new FakeMicrosoft();
+        using var host = Host(microsoft);
         var user = NewCoordinator();
+        microsoft.Mailbox = user.Email; // a coordinator's own link connects their own address
         var coordinator = As(Client(host), await SignIn(Client(host), user.Email));
         await CallBack(Client(host), await StartAsync(coordinator));
         var other = await ManagerAsync(host, "company-admin-b@example.com");
@@ -336,8 +367,10 @@ public sealed class MicrosoftConnectionHttpTests : IClassFixture<ApiHttpTests.Ap
     [Fact]
     public async Task ReconnectingAfterNeedsReconnectRestoresConnected()
     {
-        using var host = Host(new FakeMicrosoft());
+        var microsoft = new FakeMicrosoft();
+        using var host = Host(microsoft);
         var user = NewCoordinator();
+        microsoft.Mailbox = user.Email; // a coordinator's own link connects their own address
         var coordinator = As(Client(host), await SignIn(Client(host), user.Email));
         await CallBack(Client(host), await StartAsync(coordinator));
         using (var scope = host.Services.CreateScope())
@@ -371,8 +404,10 @@ public sealed class MicrosoftConnectionHttpTests : IClassFixture<ApiHttpTests.Ap
     [Fact]
     public async Task TheCompanyAdminStartsTheOutlookConnectionForACoordinatorWhoNeverSignsInAndTheSignInConnectsThatCoordinator()
     {
-        using var host = Host(new FakeMicrosoft());
+        var microsoft = new FakeMicrosoft();
+        using var host = Host(microsoft);
         var user = NewCoordinator();
+        microsoft.Mailbox = user.Email; // a coordinator's own link connects their own address
         var admin = await ManagerAsync(host);
 
         var state = await StateOf(await admin.PostAsync(AdminStart(user.Id), null));
@@ -383,15 +418,17 @@ public sealed class MicrosoftConnectionHttpTests : IClassFixture<ApiHttpTests.Ap
         Assert.True(config.GetProperty("configured").GetBoolean());
         Assert.Equal("microsoft_oauth", config.GetProperty("authMode").GetString());
         Assert.Equal("connected", config.GetProperty("connectionStatus").GetString());
-        Assert.Equal("ahmed@example.com", config.GetProperty("emailUsername").GetString());
+        Assert.Equal(user.Email, config.GetProperty("emailUsername").GetString());
         Assert.DoesNotContain("refresh-secret-1", config.ToString());
     }
 
     [Fact]
     public async Task ConnectingOutlookFromTheAdminOverAnExistingPasswordMailboxReplacesIt()
     {
-        using var host = Host(new FakeMicrosoft());
+        var microsoft = new FakeMicrosoft();
+        using var host = Host(microsoft);
         var user = NewCoordinator();
+        microsoft.Mailbox = user.Email; // a coordinator's own link connects their own address
         var admin = await ManagerAsync(host);
         var saved = await admin.PutAsJsonAsync($"/api/v1/company/users/{user.Id}/email-config", new
         {
@@ -403,14 +440,16 @@ public sealed class MicrosoftConnectionHttpTests : IClassFixture<ApiHttpTests.Ap
         var config = await ConfigOf(admin, user.Id);
 
         Assert.Equal("microsoft_oauth", config.GetProperty("authMode").GetString());
-        Assert.Equal("ahmed@example.com", config.GetProperty("emailUsername").GetString());
+        Assert.Equal(user.Email, config.GetProperty("emailUsername").GetString());
     }
 
     [Fact]
     public async Task OnlyTheCompanyAdminMayStartItAndNotForAnotherCompanysCoordinator()
     {
-        using var host = Host(new FakeMicrosoft());
+        var microsoft = new FakeMicrosoft();
+        using var host = Host(microsoft);
         var user = NewCoordinator();
+        microsoft.Mailbox = user.Email; // a coordinator's own link connects their own address
         var coordinator = As(Client(host), await SignIn(Client(host), user.Email));
         var technicalManager = As(Client(host), await SignIn(Client(host), "manager-a@example.com"));
         var otherCompanyAdmin = await ManagerAsync(host, "company-admin-b@example.com");
@@ -449,8 +488,10 @@ public sealed class MicrosoftConnectionHttpTests : IClassFixture<ApiHttpTests.Ap
     [Fact]
     public async Task WhenMicrosoftRefusesThePageSaysWhatMicrosoftSaidSoTheRealReasonCanBeFound()
     {
-        using var host = Host(new FakeMicrosoft());
+        var microsoft = new FakeMicrosoft();
+        using var host = Host(microsoft);
         var user = NewCoordinator();
+        microsoft.Mailbox = user.Email; // a coordinator's own link connects their own address
         var admin = await ManagerAsync(host);
         var state = await StateOf(await admin.PostAsync(AdminStart(user.Id), null));
         var description = Uri.EscapeDataString("AADSTS90094: The grant requires admin permission.");
@@ -468,8 +509,10 @@ public sealed class MicrosoftConnectionHttpTests : IClassFixture<ApiHttpTests.Ap
     [Fact]
     public async Task WhatMicrosoftSaidIsNeverTrustedAsMarkupOrAllowedToGrowWithoutLimit()
     {
-        using var host = Host(new FakeMicrosoft());
+        var microsoft = new FakeMicrosoft();
+        using var host = Host(microsoft);
         var user = NewCoordinator();
+        microsoft.Mailbox = user.Email; // a coordinator's own link connects their own address
         var admin = await ManagerAsync(host);
         var state = await StateOf(await admin.PostAsync(AdminStart(user.Id), null));
         var description = Uri.EscapeDataString("<script>alert(1)</script>" + new string('x', 2000));
@@ -485,8 +528,10 @@ public sealed class MicrosoftConnectionHttpTests : IClassFixture<ApiHttpTests.Ap
     [Fact]
     public async Task ARefusalWithoutAnyReasonStillShowsTheUsualMessage()
     {
-        using var host = Host(new FakeMicrosoft());
+        var microsoft = new FakeMicrosoft();
+        using var host = Host(microsoft);
         var user = NewCoordinator();
+        microsoft.Mailbox = user.Email; // a coordinator's own link connects their own address
         var admin = await ManagerAsync(host);
         var state = await StateOf(await admin.PostAsync(AdminStart(user.Id), null));
 

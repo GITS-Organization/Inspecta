@@ -319,7 +319,7 @@ await using (var scope = app.Services.CreateAsyncScope())
         .SeedAsync();
 }
 
-if (app.Configuration.GetValue("Swagger:Enabled", true))
+if (app.Configuration.GetValue("Swagger:Enabled", false))
 {
     app.UseSwagger();
     app.UseSwaggerUI(options => options.DocExpansion(Swashbuckle.AspNetCore.SwaggerUI.DocExpansion.None));

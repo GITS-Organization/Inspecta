@@ -13,6 +13,10 @@ namespace Inspecta.Api.Controllers;
 [Route("api/v1/clients/{clientId:guid}/certificates")]
 public sealed class ClientCertificatesController(ClientCertificateService certificates) : ControllerBase
 {
+    private Guid? ActorId() => Guid.TryParse(User.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value, out var id) ? id : null;
+
+    private string Role() => User.FindFirst("role")?.Value ?? "none";
+
     /// <summary>List the certificates issued for a client, newest first.</summary>
     /// <remarks>
     /// A certificate is filed here when the technical manager approves it. Each row has the certificate number, the item,
@@ -26,7 +30,7 @@ public sealed class ClientCertificatesController(ClientCertificateService certif
     public async Task<ActionResult<IReadOnlyList<ClientCertificateResponse>>> List(
         Guid clientId, [FromQuery] int? limit, [FromQuery] int offset, CancellationToken cancellationToken) =>
         PageRequest.Read(limit, offset) is { } page
-            ? PageRequest.Respond(this, await certificates.ListPageAsync(clientId, page.Offset, page.Limit, cancellationToken))
+            ? PageRequest.Respond(this, await certificates.ListPageAsync(clientId, page.Offset, page.Limit, ActorId(), Role(), cancellationToken))
             : PageRequest.Invalid(this);
 
     /// <summary>Download an issued certificate as PDF.</summary>
@@ -37,7 +41,7 @@ public sealed class ClientCertificatesController(ClientCertificateService certif
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DownloadPdf(Guid clientId, Guid certificateFileId, CancellationToken cancellationToken)
     {
-        var file = await certificates.GetPdfAsync(clientId, certificateFileId, cancellationToken);
+        var file = await certificates.GetPdfAsync(clientId, certificateFileId, ActorId(), Role(), cancellationToken);
         return File(file.Content, PdfFile.ContentType, file.FileName);
     }
 
@@ -50,7 +54,7 @@ public sealed class ClientCertificatesController(ClientCertificateService certif
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DownloadQrCode(Guid clientId, Guid certificateFileId, CancellationToken cancellationToken)
     {
-        var file = await certificates.GetQrCodeAsync(clientId, certificateFileId, cancellationToken);
+        var file = await certificates.GetQrCodeAsync(clientId, certificateFileId, ActorId(), Role(), cancellationToken);
         return File(file.Content, file.ContentType, file.FileName);
     }
 }

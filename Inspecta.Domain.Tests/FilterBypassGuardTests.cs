@@ -12,6 +12,7 @@ public sealed class FilterBypassGuardTests
     /// <summary>File name and how many times it calls IgnoreQueryFilters today.</summary>
     private static readonly IReadOnlyDictionary<string, int> Register = new Dictionary<string, int>
     {
+        ["BootstrapAdminSeeder.cs"] = 1, // finds a platform owner even if soft-deleted, so the first start never inserts a duplicate
         ["EfCertificateFileRepository.cs"] = 2,
         ["EfClientMailRuleRepository.cs"] = 3,
         ["EfClientReplyRepository.cs"] = 6,

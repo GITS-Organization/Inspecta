@@ -25,7 +25,8 @@ public sealed class BootstrapAdminSeeder(InspectaDbContext dbContext, IConfigura
 
         UserManagementService.ValidatePassword(password);
         var normalizedEmail = email.Trim().ToLowerInvariant();
-        if (await dbContext.Users.AnyAsync(user => user.Email == normalizedEmail, cancellationToken))
+        // Only the very first start creates the platform owner: a renamed or removed owner is never re-created from the old settings.
+        if (await dbContext.Users.IgnoreQueryFilters().AnyAsync(user => user.Email == normalizedEmail || user.Role == UserRole.Admin, cancellationToken))
         {
             return;
         }
