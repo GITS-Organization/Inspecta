@@ -205,11 +205,16 @@ public sealed class QuoteDeliveryService(
         return original is null ? (null, null, false) : (original.Address, original.Name, true);
     }
 
-    // The sender asked to be answered at Reply-To when they set one; otherwise the From address.
-    internal static EmailAddressInfo? ResolveRecipient(RequestEmail source)
+    // The sender asked to be answered at Reply-To when they set one on the same domain as From; otherwise the From address. A Reply-To on
+    // another domain is never used by itself: anyone can forge a known client's From and set a Reply-To of their own, and the offer, the
+    // certificates and the invoice would go to them. The coordinator can still type that address in the To field.
+    public static EmailAddressInfo? ResolveRecipient(RequestEmail source)
     {
         var replyTo = source.GetReplyToAddresses().FirstOrDefault(address => !string.IsNullOrWhiteSpace(address.Address));
-        if (replyTo is not null) return replyTo;
+        if (replyTo is not null &&
+            (string.IsNullOrWhiteSpace(source.FromAddress) ||
+             string.Equals(DomainOf(replyTo.Address), DomainOf(source.FromAddress), StringComparison.OrdinalIgnoreCase)))
+            return replyTo;
         return string.IsNullOrWhiteSpace(source.FromAddress) ? null : new EmailAddressInfo(source.FromAddress, source.FromName);
     }
 

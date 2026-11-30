@@ -932,6 +932,19 @@ public sealed class QuotationTests
         Assert.Empty(accepted.Emails!);
     }
 
+    [Theory]
+    [InlineData("buyer@alnoor.com", "accounts@alnoor.com", "accounts@alnoor.com")]
+    [InlineData("buyer@alnoor.com", "attacker@evil.example", "buyer@alnoor.com")]
+    [InlineData("buyer@alnoor.com", null, "buyer@alnoor.com")]
+    public void AReplyToOnAnotherDomainIsNeverUsedByItselfButOneOnTheSendersOwnDomainIs(string from, string? replyTo, string expected)
+    {
+        var source = RequestEmail.Create(
+            Guid.NewGuid(), Guid.NewGuid(), "1", 1, "Please quote", null, from, "Buyer", "Quote request", null, null, null,
+            replyTo is null ? null : [new EmailAddressInfo(replyTo, null)], null, "<m@alnoor.com>", null, null, null, DateTimeOffset.UtcNow);
+
+        Assert.Equal(expected, QuoteDeliveryService.ResolveRecipient(source)!.Address);
+    }
+
     [Fact]
     public async Task SendingEmailsThePdfAsAReplyToTheOriginalSenderAndThenMarksTheQuoteSent()
     {
