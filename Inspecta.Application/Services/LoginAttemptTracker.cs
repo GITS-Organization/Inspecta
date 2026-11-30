@@ -11,6 +11,9 @@ public interface ILoginAttemptTracker
     void RecordFailure(string email, string? source = null);
 
     void RecordSuccess(string email, string? source = null);
+
+    /// <summary>Lifts every lock of this email, from every address (a new password set by a manager or admin).</summary>
+    void ClearAll(string email);
 }
 
 /// <summary>
@@ -51,6 +54,13 @@ public sealed class LoginAttemptTracker(TimeProvider? clock = null) : ILoginAtte
     {
         states.TryRemove(PairKey(email, source), out _);
         states.TryRemove(EmailKey(email), out _);
+    }
+
+    public void ClearAll(string email)
+    {
+        var key = EmailKey(email);
+        foreach (var existing in states.Keys)
+            if (existing == key || existing.StartsWith(key + "|", StringComparison.Ordinal)) states.TryRemove(existing, out _);
     }
 
     private TimeSpan? Remaining(string key, DateTimeOffset now)

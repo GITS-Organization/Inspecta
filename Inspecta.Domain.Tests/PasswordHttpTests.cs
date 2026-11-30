@@ -161,14 +161,15 @@ public sealed class PasswordHttpTests : IClassFixture<ApiHttpTests.Api>
     public async Task AResetAlsoLiftsALockCausedByWrongGuesses()
     {
         var member = api.AddUser("team-locked@example.com", UserRole.Coordinator, api.ManagerA);
-        for (var attempt = 0; attempt < 6; attempt++) await SignIn(Client(), member.Email, "wrong-" + attempt);
-        Assert.Equal(HttpStatusCode.TooManyRequests, (await SignIn(Client(), member.Email, ApiHttpTests.Password)).Status);
+        var guesser = Client(); // the lock is per email and address, so the guesses and the check come from one address
+        for (var attempt = 0; attempt < 6; attempt++) await SignIn(guesser, member.Email, "wrong-" + attempt);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await SignIn(guesser, member.Email, ApiHttpTests.Password)).Status);
         var manager = Client();
         As(manager, (await SignIn(manager, "company-admin-a@example.com", ApiHttpTests.Password)).Access);
 
         await manager.PutAsJsonAsync($"/api/v1/manager/team/{member.Id}/password", new { newPassword = Fresh });
 
-        Assert.Equal(HttpStatusCode.OK, (await SignIn(Client(), member.Email, Fresh)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await SignIn(guesser, member.Email, Fresh)).Status);
     }
 
     [Fact]

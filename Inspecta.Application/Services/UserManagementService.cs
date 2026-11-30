@@ -424,7 +424,7 @@ public sealed class UserManagementService(
         user.SetPasswordHash(passwordService.Hash(user, newPassword));
         await userRepository.SaveAsync(user, cancellationToken);
         await userRepository.RevokeAllRefreshTokensAsync(user.Id, cancellationToken);
-        loginAttempts?.RecordSuccess(user.Email);
+        loginAttempts?.ClearAll(user.Email);
     }
 
     // The email is the sign-in name: it must be a real, free address, and the old sign-ins end (their tokens carry the old address).
