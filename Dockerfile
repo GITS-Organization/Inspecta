@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 COPY Inspecta.Api/Inspecta.Api.csproj Inspecta.Api/
@@ -10,7 +10,7 @@ RUN dotnet restore Inspecta.Api/Inspecta.Api.csproj
 COPY . .
 RUN dotnet publish Inspecta.Api/Inspecta.Api.csproj --configuration Release --no-restore --output /out
 
-FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 # PDF generation (QuestPDF/Skia) needs fontconfig and FreeType. DejaVu gives fallback glyphs, including Arabic.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libfontconfig1 libfreetype6 fonts-dejavu-core \

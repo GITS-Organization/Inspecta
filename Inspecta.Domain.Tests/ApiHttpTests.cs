@@ -41,7 +41,10 @@ public sealed class ApiHttpTests : IClassFixture<ApiHttpTests.Api>
             builder.UseSetting("IMAP_ENCRYPTION_KEY", Convert.ToBase64String(Enumerable.Range(1, 32).Select(index => (byte)index).ToArray()));
             builder.ConfigureServices(services =>
             {
-                foreach (var descriptor in services.Where(value => value.ServiceType == typeof(DbContextOptions<InspectaDbContext>)).ToList())
+                // EF Core 9+ also keeps the provider set-up in IDbContextOptionsConfiguration<T>; remove it too, or Npgsql and SQLite both stay registered.
+                foreach (var descriptor in services.Where(value =>
+                             value.ServiceType == typeof(DbContextOptions<InspectaDbContext>)
+                             || value.ServiceType == typeof(Microsoft.EntityFrameworkCore.Infrastructure.IDbContextOptionsConfiguration<InspectaDbContext>)).ToList())
                     services.Remove(descriptor);
                 services.AddDbContext<InspectaDbContext>(options => options.UseSqlite(connection));
             });
