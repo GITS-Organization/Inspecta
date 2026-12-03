@@ -85,7 +85,10 @@ public static class MachineFormRules
         if (answers.GetValueOrDefault("futureDanger") && !dates.ContainsKey("futureDangerBy"))
             problems.Add("the date by which the future danger must be fixed");
 
-        var unanswered = template.ChecklistPaths.Count(path => !checklist.ContainsKey(path));
+        // Only the rows of this form count: an answer to a row the form no longer has asks for nothing.
+        var rows = template.ChecklistPaths.ToHashSet();
+        checklist = checklist.Where(pair => rows.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value);
+        var unanswered = rows.Count(path => !checklist.ContainsKey(path));
         if (unanswered > 0) problems.Add($"{unanswered} checklist row(s)");
         var withoutNote = checklist.Count(pair => pair.Value.Value == ChecklistValues.No && string.IsNullOrWhiteSpace(pair.Value.Note));
         if (withoutNote > 0) problems.Add($"a note for {withoutNote} checklist row(s) answered No");

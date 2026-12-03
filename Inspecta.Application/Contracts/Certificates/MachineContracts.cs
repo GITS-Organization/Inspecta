@@ -187,8 +187,14 @@ public sealed record MachineFormHeader(
     DateOnly? NextExaminationDue,
     string? InspectorName);
 
-/// <summary>A technical field: the saved value, or the machine's own detail when nothing was saved.</summary>
-public sealed record MachineFormField(string Key, string Label, string? Value);
+/// <summary>
+/// A technical field: the saved value, or the machine's own detail (or the form's own text) when nothing was saved.
+/// <c>unit</c> is printed after the value.
+/// </summary>
+public sealed record MachineFormField(string Key, string Label, string? Value, string? Unit = null);
+
+/// <summary>One box of "Test Type": send its <c>value</c> in <c>testTypes</c>.</summary>
+public sealed record TestTypeOption(string Value, string Label);
 
 /// <summary><c>Key</c> is <c>section.item</c>: send it back in <c>checklist</c> when saving.</summary>
 public sealed record MachineFormRow(string Key, string Label, string? Value, string? Note);
@@ -219,7 +225,9 @@ public sealed record MachineFormResponse(
     IReadOnlyDictionary<string, DateOnly> Dates,
     string? ReviewNote,
     string? CertificateNumber,
-    InspectionResult? Result = null);
+    InspectionResult? Result = null,
+    IReadOnlyList<string>? TestTypes = null,
+    IReadOnlyList<TestTypeOption>? TestTypeOptions = null);
 
 public sealed record ChecklistAnswerRequest
 {
@@ -258,6 +266,12 @@ public sealed record SaveMachineFormRequest
 
     /// <summary><c>satisfactory</c> or <c>unsatisfactory</c>: the one word printed in Conclusion/Remarks. Required before submitting.</summary>
     public InspectionResult? Result { get; init; }
+
+    /// <summary>
+    /// The ticked boxes of "Test Type": <c>visualFunction</c>, <c>loadTest</c>, <c>ndt</c>, <c>other</c> (several may be ticked; with
+    /// <c>other</c>, <c>texts.testType</c> says what). Leave out to keep what is saved; an empty list unticks every box.
+    /// </summary>
+    public IReadOnlyList<string>? TestTypes { get; init; }
 }
 
 /// <summary>Optional details when the technical manager approves a machine.</summary>

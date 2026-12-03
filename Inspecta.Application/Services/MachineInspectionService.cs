@@ -89,11 +89,12 @@ public sealed class MachineInspectionService(
             throw new AuthException("forbidden", "This certificate belongs to another inspector.", 403);
         if (StatusOf(isNew ? null : certificate) is MachineStatus.Submitted or MachineStatus.Approved or MachineStatus.Delivered)
             throw new AuthException("certificate_locked", "A submitted certificate cannot be edited; wait for the review or for it to be returned.", 409);
-        if (!isNew) template = CertificateTemplateCatalog.Find(certificate.TemplateId) ?? template;
+        certificate.UseTemplate(template.Key, template.Version);
 
         var technical = Merge(certificate.Technical, ReadFields(form.Fields, template));
         var checklist = Merge(certificate.Checklist, ReadChecklist(form.Checklist, template));
         var texts = Merge(certificate.TextsOf(), ReadTexts(form.Texts));
+        if (form.TestTypes is { } ticked) texts[TestTypes.TextKey] = TestTypes.Join(ticked);
         if (match.Item?.Gear == true) EnsureGearFitsOnePage(technical.GetValueOrDefault("serialNumber") ?? item.SerialNumber, texts);
         var dates = Merge(certificate.DatesOf(), ReadDates(form.Dates));
         var answers = Merge(MachineFormRules.WithDefaults(certificate.AnswersOf()), ReadAnswers(form.Answers));
@@ -178,14 +179,15 @@ public sealed class MachineInspectionService(
         var certificate = await certificateRepository.GetByRequestItemIdAsync(requestId, requestItemId, tracking: true, cancellationToken)
             ?? throw new AuthException("nothing_to_submit", "Fill the certificate before submitting it.", 409);
         EnsureTemplateCertificate(certificate);
-        var template = CertificateTemplateCatalog.Find(certificate.TemplateId) ?? CertificateTemplateCatalog.Basic;
+        var (match, equipment) = await ResolveAsync(item, cancellationToken);
+        var template = TemplateOf(certificate, match);
 
         var texts = certificate.TextsOf();
         var problems = MachineFormRules.Problems(template, certificate.Checklist, texts, certificate.DatesOf(), MachineFormRules.WithDefaults(certificate.AnswersOf()), certificate.FinalResult);
         if (problems.Count > 0)
             throw new AuthException("certificate_incomplete", $"Complete the certificate first. Missing: {string.Join("; ", problems)}.", 409) { Problems = problems };
 
-        var equipment = await ApplySubmitAsync(request, item, certificate, texts, cancellationToken);
+        await ApplySubmitAsync(request, certificate, texts, match, equipment, cancellationToken);
         MoveToReviewWhenEveryMachineIsSubmitted(request, actorId);
         await requestRepository.SaveAsync(request, cancellationToken);
         return await BuildFormAsync(request, item, certificate, actorId, role, cancellationToken, equipment);
@@ -204,7 +206,7 @@ public sealed class MachineInspectionService(
         if (request.Status is not (JobStatus.InProgress or JobStatus.CertificateReturned))
             throw new AuthException("inspection_not_started", "Start the inspection before submitting.", 409);
 
-        var ready = new List<(RequestItem Item, InspectionCertificate Certificate)>();
+        var ready = new List<(InspectionCertificate Certificate, TemplateMatch Match, Item? Equipment)>();
         var problems = new List<string>();
         foreach (var item in request.Items)
         {
@@ -221,12 +223,12 @@ public sealed class MachineInspectionService(
             }
 
             EnsureTemplateCertificate(certificate);
-            var template = CertificateTemplateCatalog.Find(certificate.TemplateId) ?? CertificateTemplateCatalog.Basic;
+            var (match, equipment) = await ResolveAsync(item, cancellationToken);
             var missing = MachineFormRules.Problems(
-                template, certificate.Checklist, certificate.TextsOf(), certificate.DatesOf(),
+                TemplateOf(certificate, match), certificate.Checklist, certificate.TextsOf(), certificate.DatesOf(),
                 MachineFormRules.WithDefaults(certificate.AnswersOf()), certificate.FinalResult);
             if (missing.Count > 0) problems.Add($"{label}: {string.Join("; ", missing)}");
-            else ready.Add((item, certificate));
+            else ready.Add((certificate, match, equipment));
         }
 
         if (problems.Count > 0)
@@ -236,8 +238,8 @@ public sealed class MachineInspectionService(
         if (ready.Count == 0)
             throw new AuthException("nothing_to_submit", "Every certificate of this job was already submitted.", 409);
 
-        foreach (var (item, certificate) in ready)
-            await ApplySubmitAsync(request, item, certificate, certificate.TextsOf(), cancellationToken);
+        foreach (var (certificate, match, equipment) in ready)
+            await ApplySubmitAsync(request, certificate, certificate.TextsOf(), match, equipment, cancellationToken);
         MoveToReviewWhenEveryMachineIsSubmitted(request, actorId);
         await requestRepository.SaveAsync(request, cancellationToken);
         return await BuildListAsync(request, actorId, role, cancellationToken);
@@ -245,10 +247,13 @@ public sealed class MachineInspectionService(
 
     // What submitting one certificate does: the standard text, the inspector's name and qualifications, and the QR (made on the first submit
     // and kept, so the technical manager previews the certificate with it).
-    private async Task<Item?> ApplySubmitAsync(
-        InspectionRequest request, RequestItem item, InspectionCertificate certificate, IReadOnlyDictionary<string, string> texts, CancellationToken cancellationToken)
+    private async Task ApplySubmitAsync(
+        InspectionRequest request, InspectionCertificate certificate, IReadOnlyDictionary<string, string> texts, TemplateMatch match, Item? equipment,
+        CancellationToken cancellationToken)
     {
-        var (match, equipment) = await ResolveAsync(item, cancellationToken);
+        // The certificate goes to review on the form it was checked against.
+        var template = TemplateOf(certificate, match);
+        certificate.UseTemplate(template.Key, template.Version);
         var finalTexts = MachineFormRules.WithDefaults(texts);
         if (!finalTexts.ContainsKey("standardOfInspection"))
             finalTexts["standardOfInspection"] = string.Join("\n", StandardsOf(match, equipment));
@@ -263,8 +268,6 @@ public sealed class MachineInspectionService(
             var reserved = NewVerificationCode();
             certificate.ReserveVerification(reserved, await VerifyUrlAsync(request.ManagerId, reserved, cancellationToken));
         }
-
-        return equipment;
     }
 
     private static void MoveToReviewWhenEveryMachineIsSubmitted(InspectionRequest request, Guid actorId)
@@ -333,7 +336,7 @@ public sealed class MachineInspectionService(
 
         // The PDF is drawn once, now, and filed under the client exactly as issued.
         var (match, equipment) = await ResolveAsync(item, cancellationToken);
-        var template = CertificateTemplateCatalog.Find(certificate.TemplateId) ?? match.Template;
+        var template = TemplateOf(certificate, match);
         var client = await FindClientAsync(request, cancellationToken);
         var inspector = await userRepository.GetByIdAsync(certificate.InspectorId, cancellationToken);
         var previous = await PreviousCertificateAsync(certificate, cancellationToken);
@@ -480,7 +483,7 @@ public sealed class MachineInspectionService(
     private async Task<PdfFile> RenderPdfAsync(InspectionRequest request, RequestItem item, InspectionCertificate certificate, CancellationToken cancellationToken)
     {
         var (match, equipment) = await ResolveAsync(item, cancellationToken);
-        var template = CertificateTemplateCatalog.Find(certificate.TemplateId) ?? match.Template;
+        var template = TemplateOf(certificate, match);
         var client = await FindClientAsync(request, cancellationToken);
         var inspector = await userRepository.GetByIdAsync(certificate.InspectorId, cancellationToken);
         var previous = await PreviousCertificateAsync(certificate, cancellationToken);
@@ -629,7 +632,7 @@ public sealed class MachineInspectionService(
             return new PdfFile(issued.Content, issued.FileName);
 
         var (match, equipment) = await ResolveAsync(item, cancellationToken);
-        var template = CertificateTemplateCatalog.Find(certificate.TemplateId) ?? match.Template;
+        var template = TemplateOf(certificate, match);
         var client = await FindClientAsync(request, cancellationToken);
         var inspector = await userRepository.GetByIdAsync(certificate.InspectorId, cancellationToken);
         var previous = await PreviousCertificateAsync(certificate, cancellationToken);
@@ -856,9 +859,7 @@ public sealed class MachineInspectionService(
         {
             var certificate = request.Certificates.SingleOrDefault(value => value.RequestItemId == item.Id);
             var (match, equipment) = await ResolveAsync(item, cancellationToken);
-            var template = certificate is { UsesTemplate: true }
-                ? CertificateTemplateCatalog.Find(certificate.TemplateId) ?? match.Template
-                : match.Template;
+            var template = TemplateOf(certificate, match);
             var answered = certificate is { UsesTemplate: true }
                 ? certificate.Checklist.Keys.Count(key => template.ChecklistPaths.Contains(key))
                 : 0;
@@ -959,9 +960,7 @@ public sealed class MachineInspectionService(
         var (match, equipment) = knownEquipment is null
             ? await ResolveAsync(item, cancellationToken)
             : (CertificateTemplateCatalog.Resolve(item.Name, knownEquipment.Name), knownEquipment);
-        var template = certificate is { UsesTemplate: true }
-            ? CertificateTemplateCatalog.Find(certificate.TemplateId) ?? match.Template
-            : match.Template;
+        var template = TemplateOf(certificate, match);
         var client = await FindClientAsync(request, cancellationToken);
         var inspector = await userRepository.GetByIdAsync(certificate?.InspectorId ?? request.InspectorId ?? Guid.Empty, cancellationToken);
 
@@ -971,7 +970,7 @@ public sealed class MachineInspectionService(
         var status = StatusOf(certificate);
 
         var fields = template.Fields
-            .Select(field => new MachineFormField(field.Key, field.Label, technical.TryGetValue(field.Key, out var saved) ? saved : Prefill(field, item, equipment)))
+            .Select(field => new MachineFormField(field.Key, field.Label, ValueOf(field, technical, item, equipment, match), field.Unit))
             .ToArray();
         var sections = template.Checklist
             .Select(section => new MachineFormSection(
@@ -1003,6 +1002,10 @@ public sealed class MachineInspectionService(
             equipment?.NextInspectionDueAt is { } nextDue ? DateOnly.FromDateTime(nextDue.UtcDateTime) : null,
             inspector?.FullName);
 
+        // The ticks are given as a list of their own, not among the texts a screen sends back.
+        var testTypes = TestTypes.Selected(texts.GetValueOrDefault(TestTypes.TextKey), texts.GetValueOrDefault("testType")).Types;
+        texts.Remove(TestTypes.TextKey);
+
         var editable = CanEditMachine(request, status, actorId, role);
         IReadOnlyList<string> missing = editable
             ? MachineFormRules.Problems(template, checklist, texts, certificate?.DatesOf() ?? new Dictionary<string, DateTimeOffset>(), certificate?.AnswersOf() ?? new Dictionary<string, bool>(), certificate?.FinalResult)
@@ -1028,7 +1031,9 @@ public sealed class MachineInspectionService(
             ToDateOnly(certificate?.DatesOf() ?? new Dictionary<string, DateTimeOffset>()),
             certificate?.ReviewNote,
             certificate?.CertificateNumber,
-            certificate?.FinalResult.ToInspectionResult());
+            certificate?.FinalResult.ToInspectionResult(),
+            testTypes,
+            TestTypes.Options);
     }
 
     // The "Certificate Date" printed on the certificate: the day the coordinator chose, else the approval moment.
@@ -1086,7 +1091,7 @@ public sealed class MachineInspectionService(
             Text("testType") ?? equipment?.TestType,
             result?.Label() ?? Text("conclusion") ?? MachineFormRules.DefaultConclusion,
             template.Fields
-                .Select(field => new CertificatePdfField(field.Label, technical.TryGetValue(field.Key, out var value) ? value : Prefill(field, item, equipment)))
+                .Select(field => new CertificatePdfField(field.Label, ValueOf(field, technical, item, equipment, match)))
                 .ToArray(),
             new CertificatePdfQuestionnaire(
                 Answer("firstExamination"),
@@ -1216,7 +1221,15 @@ public sealed class MachineInspectionService(
         return new MachineDelivery(false, certificate?.SentTo, "Handed over without an email.", certificate?.SentAt);
     }
 
-    private static string? Prefill(TemplateField field, RequestItem item, Item? equipment) => PrefillValue(field.Prefill, item, equipment);
+    private static string? ValueOf(
+        TemplateField field, IReadOnlyDictionary<string, string> technical, RequestItem item, Item? equipment, TemplateMatch match) =>
+        FieldValues.Of(field, technical, PrefillValue(field.Prefill, item, equipment), match.Item?.Description);
+
+    // A certificate still being filled follows the current form of its machine; one under review or approved keeps the form it was filled on.
+    private static CertificateTemplate TemplateOf(InspectionCertificate? certificate, TemplateMatch match) =>
+        certificate is { UsesTemplate: true } && StatusOf(certificate) is not (MachineStatus.Draft or MachineStatus.Returned)
+            ? CertificateTemplateCatalog.Find(certificate.TemplateId) ?? match.Template
+            : match.Template;
 
     private static string? PrefillValue(string? prefill, RequestItem item, Item? equipment) => prefill switch
     {
@@ -1282,7 +1295,8 @@ public sealed class MachineInspectionService(
         var result = new Dictionary<string, string>();
         foreach (var (key, value) in fields ?? new Dictionary<string, string>())
         {
-            if (template.Fields.All(field => field.Key != key))
+            // A key an earlier version of the form used is still taken: an app may hold a draft it filled on that version.
+            if (template.Fields.All(field => field.Key != key && field.From?.Contains(key) != true))
                 throw new ArgumentException($"'{key}' is not a field of this certificate.");
             result[key] = Limit(value, key);
             if (key == "serialNumber" && result[key].Length > SerialNumbers.MaxCharacters)

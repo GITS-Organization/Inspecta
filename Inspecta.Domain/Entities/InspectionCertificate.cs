@@ -249,6 +249,17 @@ public sealed class InspectionCertificate
         return certificate;
     }
 
+    /// <summary>A certificate still being filled follows the catalogue when the form of its machine changes.</summary>
+    public void UseTemplate(string templateKey, int templateVersion)
+    {
+        EnsureTemplateForm();
+        EnsureEditable();
+        if (string.IsNullOrWhiteSpace(templateKey)) throw new ArgumentException("Template is required.", nameof(templateKey));
+        if (templateVersion < 1) throw new ArgumentOutOfRangeException(nameof(templateVersion));
+        TemplateId = templateKey.Trim();
+        TemplateVersion = templateVersion;
+    }
+
     /// <summary>
     /// Saves what the inspector entered for a template certificate. The values are stored as given; the application
     /// checks them against the template before the certificate is submitted.

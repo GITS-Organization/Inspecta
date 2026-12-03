@@ -108,7 +108,7 @@ public sealed class MachineInspectionTests : IDisposable
         Assert.Equal(MachineStatus.NotStarted, forklift.Status);
         Assert.Equal(35, forklift.ChecklistTotal);
         var chain = list.Machines.Single(machine => machine.Name == "Chain Block");
-        Assert.Equal("basic", chain.TemplateKey);
+        Assert.Equal("gear", chain.TemplateKey);
         Assert.Equal(0, chain.ChecklistTotal);
         Assert.Equal(new MachineProgress(2, 0, 0, 0), list.Progress);
         Assert.False(list.CanStartInspection);
@@ -158,7 +158,7 @@ public sealed class MachineInspectionTests : IDisposable
         }
 
         RegisterPrimaryHost(manager.Id, "certs.alnoor.example"); // a later change does not touch a certificate that already has its QR
-        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("basic")));
+        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("gear")));
         await Run(service => service.SubmitAsync(requestId, chainItemId, inspector.Id, "inspector"));
         await Run(service => service.ApproveAsync(requestId, forkliftItemId, manager.Id, "technical_manager"));
 
@@ -175,7 +175,7 @@ public sealed class MachineInspectionTests : IDisposable
     {
         RegisterPrimaryHost(Guid.NewGuid(), "verify.someone-else.example");
         await Start();
-        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("basic")));
+        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("gear")));
         await Run(service => service.SubmitAsync(requestId, chainItemId, inspector.Id, "inspector"));
 
         await using var db = CreateContext();
@@ -241,7 +241,7 @@ public sealed class MachineInspectionTests : IDisposable
         Assert.Equal("Al Noor Industries", form.Header.ClientName);
         Assert.Equal("Cairo, Industrial City", form.Header.ClientAddress);
         Assert.Equal("Mona Samir", form.Header.ClientRepresentative);
-        Assert.Equal(["BS EN ISO 3691-1:2011", "BS ISO 2330:2002"], form.Header.Standards);
+        Assert.Equal(["BS EN ISO 3691-1:2015+A1:2020", "BS ISO 5057:2022"], form.Header.Standards);
         Assert.Equal("Toyota", form.Fields.Single(field => field.Key == "manufacturer").Value);
         Assert.Equal("3 ton", form.Fields.Single(field => field.Key == "swl").Value);
         Assert.Equal("FK-100", form.Fields.Single(field => field.Key == "serialNumber").Value);
@@ -256,11 +256,84 @@ public sealed class MachineInspectionTests : IDisposable
         Assert.Contains("35 checklist row(s)", form.Missing);
 
         var chain = await Run(service => service.GetFormAsync(requestId, chainItemId, inspector.Id, "inspector"));
-        Assert.Equal("basic", chain.TemplateKey);
+        Assert.Equal("gear", chain.TemplateKey);
         Assert.Equal("4", chain.Fields.Single(field => field.Key == "quantity").Value);
-        Assert.Equal("Chain Block", chain.Fields.Single(field => field.Key == "description").Value);
+        Assert.Null(chain.Fields.Single(field => field.Key == "description").Value);
         Assert.Equal(["BS EN 13157:2004 +A1:2009"], chain.Header.Standards);
         Assert.Empty(chain.Checklist);
+    }
+
+    [Fact]
+    public async Task SeveralTestTypesCanBeTickedAndTheFreeTextIsTheOtherOne()
+    {
+        await Start();
+        var untouched = await Run(service => service.GetFormAsync(requestId, forkliftItemId, inspector.Id, "inspector"));
+        Assert.Equal(["visualFunction"], untouched.TestTypes!); // the registered machine's test type is one of the boxes
+        Assert.Equal(["visualFunction", "loadTest", "ndt", "other"], untouched.TestTypeOptions!.Select(option => option.Value));
+
+        var saved = await Run(service => service.SaveFormAsync(requestId, forkliftItemId, inspector.Id, "inspector", new SaveMachineFormRequest
+        {
+            TestTypes = ["other", "ndt", "loadTest"], Texts = new Dictionary<string, string> { ["testType"] = "Ultrasonic" }
+        }));
+        Assert.Equal(["loadTest", "ndt", "other"], saved.TestTypes!);
+        Assert.Equal("Ultrasonic", saved.Texts["testType"]);
+        Assert.False(saved.Texts.ContainsKey("testTypes"));
+
+        var kept = await Run(service => service.SaveFormAsync(requestId, forkliftItemId, inspector.Id, "inspector", new SaveMachineFormRequest()));
+        Assert.Equal(["loadTest", "ndt", "other"], kept.TestTypes!);
+        var cleared = await Run(service => service.SaveFormAsync(requestId, forkliftItemId, inspector.Id, "inspector", new SaveMachineFormRequest { TestTypes = [] }));
+        Assert.Empty(cleared.TestTypes!);
+        await Assert.ThrowsAsync<ArgumentException>(() => Run(service => service.SaveFormAsync(
+            requestId, forkliftItemId, inspector.Id, "inspector", new SaveMachineFormRequest { TestTypes = ["x-ray"] })));
+    }
+
+    // A certificate as it was saved before the forms changed: a gear on the old "basic" template.
+    private void SaveOnTheOldBasicTemplate(bool submitted)
+    {
+        using var db = CreateContext();
+        var certificate = InspectionCertificate.CreateForTemplate(requestId, inspector.Id, chainItemId, null, "basic", 2);
+        certificate.SaveForm(
+            new Dictionary<string, string> { ["serialNumber"] = "CB-1", ["description"] = "Old text", ["swl"] = "1 ton" },
+            new Dictionary<string, CertificateChecklistEntry>(), new Dictionary<string, string>(),
+            new Dictionary<string, DateTimeOffset>(), new Dictionary<string, bool>());
+        if (submitted) certificate.SubmitForm("Eng. Karim", null);
+        db.Certificates.Add(certificate);
+        db.SaveChanges();
+    }
+
+    [Fact]
+    public async Task ADraftSavedBeforeTheFormsChangedOpensOnTheNewFormWithItsValues()
+    {
+        await Start();
+        SaveOnTheOldBasicTemplate(submitted: false);
+
+        var form = await Run(service => service.GetFormAsync(requestId, chainItemId, inspector.Id, "inspector"));
+        Assert.Equal("gear", form.TemplateKey);
+        Assert.Equal("CB-1", form.Fields.Single(field => field.Key == "serialNumber").Value);
+        Assert.Equal("Old text", form.Fields.Single(field => field.Key == "description").Value);
+
+        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", new SaveMachineFormRequest
+        {
+            Fields = new Dictionary<string, string> { ["manufacturer"] = "Yale" }
+        }));
+        await using var db = CreateContext();
+        var stored = db.Certificates.AsNoTracking().Single(value => value.RequestItemId == chainItemId);
+        Assert.Equal("gear", stored.TemplateId);
+        Assert.Equal(CertificateTemplateCatalog.Find("gear")!.Version, stored.TemplateVersion);
+        Assert.Equal("CB-1", stored.Technical["serialNumber"]);
+        Assert.Equal("Yale", stored.Technical["manufacturer"]);
+    }
+
+    [Fact]
+    public async Task ACertificateAlreadyUnderReviewKeepsTheTemplateItWasFilledOn()
+    {
+        await Start();
+        SaveOnTheOldBasicTemplate(submitted: true);
+
+        var form = await Run(service => service.GetFormAsync(requestId, chainItemId, manager.Id, "technical_manager"));
+
+        Assert.Equal("basic", form.TemplateKey);
+        Assert.Equal("Old text", form.Fields.Single(field => field.Key == "description").Value);
     }
 
     [Fact]
@@ -322,7 +395,7 @@ public sealed class MachineInspectionTests : IDisposable
     {
         await Start();
 
-        var saved = await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("basic")));
+        var saved = await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("gear")));
 
         Assert.True(saved.ReadyToSubmit);
         Assert.Empty(saved.Missing);
@@ -362,7 +435,7 @@ public sealed class MachineInspectionTests : IDisposable
     {
         await Start();
         await Run(service => service.SaveFormAsync(requestId, forkliftItemId, inspector.Id, "inspector", CompleteForm("forklift")));
-        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("basic")));
+        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("gear")));
 
         var submitted = await Run(service => service.SubmitAsync(requestId, forkliftItemId, inspector.Id, "inspector"));
         Assert.Equal(MachineStatus.Submitted, submitted.Status);
@@ -433,7 +506,7 @@ public sealed class MachineInspectionTests : IDisposable
         await Start();
         await Run(service => service.SaveFormAsync(requestId, forkliftItemId, inspector.Id, "inspector", CompleteForm("forklift")));
         await Run(service => service.SubmitAsync(requestId, forkliftItemId, inspector.Id, "inspector"));
-        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("basic")));
+        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("gear")));
         await Run(service => service.SubmitAsync(requestId, chainItemId, inspector.Id, "inspector"));
 
         var approved = await Run(service => service.ApproveAsync(requestId, forkliftItemId, manager.Id, "technical_manager"));
@@ -493,7 +566,7 @@ public sealed class MachineInspectionTests : IDisposable
     public async Task TheManagerSendsTheJobBackThenApprovesItWholeAndTheQrCodesGoWithTheCertificates()
     {
         await Start();
-        foreach (var (item, key) in new[] { (forkliftItemId, "forklift"), (chainItemId, "basic") })
+        foreach (var (item, key) in new[] { (forkliftItemId, "forklift"), (chainItemId, "gear") })
         {
             await Run(service => service.SaveFormAsync(requestId, item, inspector.Id, "inspector", CompleteForm(key)));
             await Run(service => service.SubmitAsync(requestId, item, inspector.Id, "inspector"));
@@ -551,7 +624,7 @@ public sealed class MachineInspectionTests : IDisposable
         Assert.Equal("not_under_review", (await Assert.ThrowsAsync<AuthException>(() => Run(service => service.ReturnToInspectorAsync(
             requestId, manager.Id, "technical_manager", new ReturnJobRequest { Note = "Fix" })))).Code);
 
-        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("basic")));
+        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("gear")));
         await Run(service => service.SubmitAsync(requestId, chainItemId, inspector.Id, "inspector"));
         string reserved;
         await using (var db = CreateContext())
@@ -636,7 +709,7 @@ public sealed class MachineInspectionTests : IDisposable
         Assert.Contains(returned.ReviewHistory, comment => comment.MachineName == "Forklift Truck" && comment.Text == "Add the load test");
 
         // The inspector fills the machines in and submits them; the job is back in review and can be approved.
-        foreach (var (item, key) in new[] { (forkliftItemId, "forklift"), (chainItemId, "basic") })
+        foreach (var (item, key) in new[] { (forkliftItemId, "forklift"), (chainItemId, "gear") })
         {
             await Run(service => service.SaveFormAsync(requestId, item, inspector.Id, "inspector", CompleteForm(key)));
             await Run(service => service.SubmitAsync(requestId, item, inspector.Id, "inspector"));
@@ -700,7 +773,7 @@ public sealed class MachineInspectionTests : IDisposable
         Assert.Equal("Forklift Truck", forklift.TemplateName);
         Assert.Equal("Toyota", forklift.Manufacturer);
         Assert.Equal("3 ton", forklift.Capacity);
-        Assert.Equal(["BS EN ISO 3691-1:2011", "BS ISO 2330:2002"], forklift.InspectionStandards!);
+        Assert.Equal(["BS EN ISO 3691-1:2015+A1:2020", "BS ISO 5057:2022"], forklift.InspectionStandards!);
         Assert.Equal(new DateOnly(2026, 11, 5), forklift.ExaminationDate);
         Assert.Equal(new DateOnly(2027, 11, 5), forklift.NextExaminationDate);
         Assert.Equal($"/api/v1/quotation-queue/{requestId}/machines/{forkliftItemId}/pdf", forklift.PdfUrl);
@@ -721,7 +794,7 @@ public sealed class MachineInspectionTests : IDisposable
     public async Task TheResultIsRequiredAndAnUnsatisfactoryMachineIsStillCertified()
     {
         await Start();
-        var withoutResult = CompleteForm("basic") with { Result = null };
+        var withoutResult = CompleteForm("gear") with { Result = null };
         await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", withoutResult));
         var missing = await Assert.ThrowsAsync<AuthException>(() => Run(service => service.SubmitAsync(requestId, chainItemId, inspector.Id, "inspector")));
         Assert.Equal(["the result (satisfactory or unsatisfactory)"], missing.Problems!);
@@ -773,7 +846,7 @@ public sealed class MachineInspectionTests : IDisposable
     {
         const string signature = "[[0.1,0.2,0.3,0.4,0.5,0.6]]";
         await Start();
-        foreach (var (item, key) in new[] { (forkliftItemId, "forklift"), (chainItemId, "basic") })
+        foreach (var (item, key) in new[] { (forkliftItemId, "forklift"), (chainItemId, "gear") })
         {
             await Run(service => service.SaveFormAsync(requestId, item, inspector.Id, "inspector", CompleteForm(key)));
             await Run(service => service.SubmitAsync(requestId, item, inspector.Id, "inspector"));
@@ -794,7 +867,7 @@ public sealed class MachineInspectionTests : IDisposable
     public async Task OnlyTheTechnicalManagerReviewsAndOnlyASubmittedCertificate()
     {
         await Start();
-        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("basic")));
+        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("gear")));
         await Run(service => service.SubmitAsync(requestId, chainItemId, inspector.Id, "inspector"));
 
         var notYet = await Assert.ThrowsAsync<AuthException>(() => Run(service => service.ApproveAsync(requestId, chainItemId, manager.Id, "technical_manager")));
@@ -839,7 +912,7 @@ public sealed class MachineInspectionTests : IDisposable
     {
         await Start();
         await Run(service => service.SaveFormAsync(requestId, forkliftItemId, inspector.Id, "inspector", CompleteForm("forklift")));
-        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("basic")));
+        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("gear")));
 
         var draft = await Run(service => service.GetPdfAsync(requestId, forkliftItemId, inspector.Id, "inspector"));
         Assert.StartsWith("certificate-", draft.FileName);
@@ -980,7 +1053,7 @@ public sealed class MachineInspectionTests : IDisposable
     {
         await Start();
         await Run(service => service.SaveFormAsync(requestId, forkliftItemId, inspector.Id, "inspector", CompleteForm("forklift")));
-        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("basic")));
+        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("gear")));
 
         var list = await Run(service => service.SubmitAllAsync(requestId, inspector.Id, "inspector"));
 
@@ -1018,7 +1091,7 @@ public sealed class MachineInspectionTests : IDisposable
         await Start();
         await Run(service => service.SaveFormAsync(requestId, forkliftItemId, inspector.Id, "inspector", CompleteForm("forklift")));
         await Run(service => service.SubmitAsync(requestId, forkliftItemId, inspector.Id, "inspector"));
-        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("basic")));
+        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("gear")));
 
         await Assert.ThrowsAsync<KeyNotFoundException>(() => Run(service => service.SubmitAllAsync(requestId, otherInspector.Id, "inspector")));
         var denied = await Assert.ThrowsAsync<AuthException>(() => Run(service => service.SubmitAllAsync(requestId, coordinator.Id, "coordinator")));
@@ -1077,15 +1150,15 @@ public sealed class MachineInspectionTests : IDisposable
     [Fact]
     public async Task TheNameDecidesTheKindAndTheStandardOfInspection()
     {
-        Assert.Equal(58, CertificateTemplateCatalog.Items.Count);
-        Assert.Equal(17, CertificateTemplateCatalog.Items.Count(item => item.Kind == CatalogKinds.Gear));
+        Assert.Equal(63, CertificateTemplateCatalog.Items.Count);
+        Assert.Equal(20, CertificateTemplateCatalog.Items.Count(item => item.Kind == CatalogKinds.Gear));
         Assert.Equal(23, CertificateTemplateCatalog.Items.Count(item => item.Kind == CatalogKinds.Equipment));
-        Assert.Equal(18, CertificateTemplateCatalog.Items.Count(item => item.Kind == CatalogKinds.NonLifting));
+        Assert.Equal(20, CertificateTemplateCatalog.Items.Count(item => item.Kind == CatalogKinds.NonLifting));
         Assert.Equal(CatalogKinds.NonLifting, CertificateTemplateCatalog.Resolve("Air Compressor").Item!.Kind);
         Assert.Equal(CatalogKinds.Equipment, CertificateTemplateCatalog.Resolve("Forklift Truck").Item!.Kind);
-        Assert.Equal(["BS EN 361:2002"], CertificateTemplateCatalog.Resolve("Full Body Safety Harness").Item!.Standards);
-        // Only three names have no standard yet.
-        Assert.Equal(["Container", "Ship to Shore Container crane (STS)", "Trailer Truck"],
+        Assert.Equal(["BS EN 365:2004", "BS EN 361:2002"], CertificateTemplateCatalog.Resolve("Full Body Safety Harness").Item!.Standards);
+        // Only one name has no standard yet.
+        Assert.Equal(["Container"],
             CertificateTemplateCatalog.Items.Where(item => item.Standards.Count == 0).Select(item => item.Name).Order().ToArray());
 
         await Start();
@@ -1156,7 +1229,7 @@ public sealed class MachineInspectionTests : IDisposable
         // Each share is its own certificate, filled and submitted like any machine.
         foreach (var part in parts)
         {
-            await Run(service => service.SaveFormAsync(requestId, part.RequestItemId, inspector.Id, "inspector", CompleteForm("basic")));
+            await Run(service => service.SaveFormAsync(requestId, part.RequestItemId, inspector.Id, "inspector", CompleteForm("gear")));
             await Run(service => service.SubmitAsync(requestId, part.RequestItemId, inspector.Id, "inspector"));
         }
     }
@@ -1216,9 +1289,9 @@ public sealed class MachineInspectionTests : IDisposable
         await Machines(service => service.DivideAsync(requestId, slings, inspector.Id, "inspector", Division((10, new string('7', SerialNumbers.MaxCharacters)))));
 
         // 1000 serial characters leave 200 for the four free texts; 201 does not fit on one page.
-        var within = CompleteForm("basic") with { Texts = new Dictionary<string, string> { ["testType"] = "Visual", ["defectDescription"] = new string('d', 200) } };
+        var within = CompleteForm("gear") with { Texts = new Dictionary<string, string> { ["testType"] = "Visual", ["defectDescription"] = new string('d', 200) } };
         await Run(service => service.SaveFormAsync(requestId, slings, inspector.Id, "inspector", within));
-        var over = CompleteForm("basic") with { Texts = new Dictionary<string, string> { ["defectDescription"] = new string('d', 201) } };
+        var over = CompleteForm("gear") with { Texts = new Dictionary<string, string> { ["defectDescription"] = new string('d', 201) } };
         var refused = await Assert.ThrowsAsync<ArgumentException>(() => Run(service => service.SaveFormAsync(requestId, slings, inspector.Id, "inspector", over)));
         Assert.Contains("one page holds 1200", refused.Message);
 
@@ -1238,7 +1311,7 @@ public sealed class MachineInspectionTests : IDisposable
         var slings = await AddSlings();
         var list = await Machines(service => service.DivideAsync(requestId, slings, inspector.Id, "inspector", Division((500, "S-1-S-500"), (500, "S-501-S-1000"))));
         var second = list.Machines.Where(machine => machine.Name == "Chain Sling grade 4").Select(machine => machine.RequestItemId).First(id => id != slings);
-        await Run(service => service.SaveFormAsync(requestId, second, inspector.Id, "inspector", CompleteForm("basic")));
+        await Run(service => service.SaveFormAsync(requestId, second, inspector.Id, "inspector", CompleteForm("gear")));
 
         var started = await Assert.ThrowsAsync<AuthException>(() => Machines(service => service.DivideAsync(
             requestId, slings, inspector.Id, "inspector", Division((1000, "S-1-S-1000")))));
@@ -1293,7 +1366,7 @@ public sealed class MachineInspectionTests : IDisposable
 
         // Every share is its own certificate: it can be filled and submitted like any machine.
         var second = chains[1].RequestItemId;
-        await Run(service => service.SaveFormAsync(requestId, second, inspector.Id, "inspector", CompleteForm("basic")));
+        await Run(service => service.SaveFormAsync(requestId, second, inspector.Id, "inspector", CompleteForm("gear")));
         Assert.Equal(MachineStatus.Draft, (await Run(service => service.ListMachinesAsync(requestId, inspector.Id, "inspector")))
             .Machines.Single(machine => machine.RequestItemId == second).Status);
     }
@@ -1346,7 +1419,7 @@ public sealed class MachineInspectionTests : IDisposable
             requestId, chainItemId, otherInspector.Id, "inspector", new SplitMachineRequest { SerialNumbers = Serials(4) })));
         Assert.NotNull(stranger);
 
-        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("basic")));
+        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("gear")));
         var started = await Assert.ThrowsAsync<AuthException>(() => Run(service => service.SplitAsync(
             requestId, chainItemId, inspector.Id, "inspector", new SplitMachineRequest { SerialNumbers = Serials(4) })));
         Assert.Equal("machine_already_started", started.Code);
@@ -1356,7 +1429,7 @@ public sealed class MachineInspectionTests : IDisposable
     public async Task ASerialNumberListLongerThanOneCertificateTakesIsRefusedOnSave()
     {
         await Start();
-        var form = CompleteForm("basic") with { Fields = new Dictionary<string, string> { ["serialNumber"] = string.Join(", ", Serials(200)) } };
+        var form = CompleteForm("gear") with { Fields = new Dictionary<string, string> { ["serialNumber"] = string.Join(", ", Serials(200)) } };
 
         var refused = await Assert.ThrowsAsync<ArgumentException>(() => Run(service => service.SaveFormAsync(
             requestId, chainItemId, inspector.Id, "inspector", form)));
@@ -1366,7 +1439,7 @@ public sealed class MachineInspectionTests : IDisposable
     [Fact]
     public async Task GearsAreNotRegisteredAsItemsButOtherMachinesAre()
     {
-        Assert.Equal(17, CertificateTemplateCatalog.Items.Count(item => item.Gear));
+        Assert.Equal(20, CertificateTemplateCatalog.Items.Count(item => item.Gear));
         Assert.True(CertificateTemplateCatalog.Resolve("Chain Sling grade 4").Item!.Gear);
         Assert.False(CertificateTemplateCatalog.Resolve("Forklift Truck").Item!.Gear);
 
@@ -1388,7 +1461,7 @@ public sealed class MachineInspectionTests : IDisposable
             new SplitMachineRequest { SerialNumbers = Serials(1000) }));
         var first = list.Machines.Where(machine => machine.Name == "Chain Block").OrderByDescending(machine => machine.SerialNumber!.Length).First();
         Assert.True(first.SerialNumber!.Length > 400);
-        await Run(service => service.SaveFormAsync(requestId, first.RequestItemId, inspector.Id, "inspector", CompleteForm("basic")));
+        await Run(service => service.SaveFormAsync(requestId, first.RequestItemId, inspector.Id, "inspector", CompleteForm("gear")));
 
         var pdf = await Run(service => service.GetPdfAsync(requestId, first.RequestItemId, inspector.Id, "inspector"));
 
@@ -1584,7 +1657,7 @@ public sealed class MachineInspectionTests : IDisposable
         var changed = edited.Machines.Single(machine => machine.RequestItemId == scissor);
         Assert.Equal("SL-1, SL-2", changed.SerialNumber);
         Assert.Equal(1, changed.Quantity); // not a gear: one unit
-        await Run(service => service.SaveFormAsync(requestId, scissor, inspector.Id, "inspector", CompleteForm("basic")));
+        await Run(service => service.SaveFormAsync(requestId, scissor, inspector.Id, "inspector", CompleteForm("manlift")));
         var started = await Assert.ThrowsAsync<AuthException>(() => Machines(service => service.RemoveAsync(requestId, scissor, inspector.Id, "inspector")));
         Assert.Equal("machine_already_started", started.Code);
         await Run(service => service.SubmitAsync(requestId, scissor, inspector.Id, "inspector"));
@@ -1723,9 +1796,9 @@ public sealed class MachineInspectionTests : IDisposable
         await using var db = CreateContext();
         var types = new DirectCertificationService(null!, null!, null!, null!).MachineTypes();
 
-        Assert.Equal(58, types.Count);
-        Assert.Equal(17, types.Count(type => type.IsGear));
-        Assert.Equal("basic", types.Single(type => type.Name == "Eye Bolt").TemplateKey);
+        Assert.Equal(63, types.Count);
+        Assert.Equal(20, types.Count(type => type.IsGear));
+        Assert.Equal("gear", types.Single(type => type.Name == "Eye Bolt").TemplateKey);
         Assert.False(types.Single(type => type.Name == "Forklift Truck").IsGear);
     }
 
@@ -1799,7 +1872,7 @@ public sealed class MachineInspectionTests : IDisposable
     private async Task SubmitBothMachines()
     {
         await Start();
-        foreach (var (item, key) in new[] { (forkliftItemId, "forklift"), (chainItemId, "basic") })
+        foreach (var (item, key) in new[] { (forkliftItemId, "forklift"), (chainItemId, "gear") })
         {
             await Run(service => service.SaveFormAsync(requestId, item, inspector.Id, "inspector", CompleteForm(key)));
             await Run(service => service.SubmitAsync(requestId, item, inspector.Id, "inspector"));
