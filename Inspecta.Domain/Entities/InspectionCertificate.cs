@@ -337,6 +337,14 @@ public sealed class InspectionCertificate
         ReviewerComments = null;
     }
 
+    /// <summary>An inspector who registered a signature only after sending the certificate still signs it when it is approved.</summary>
+    public void CompleteInspectorSignature(HandSignature? signature)
+    {
+        if (InspectorSignature is not null || signature is null) return;
+        InspectorSignatureStrokesJson = signature.StrokesJson;
+        InspectorSignatureImageHash = signature.ImageHash;
+    }
+
     /// <summary>Approves a submitted template certificate. The QR code is added later, so <paramref name="qrData"/> may stay empty.</summary>
     public void ApproveForm(
         Guid reviewerId, string reviewerName, string certificateNumber, string verificationCode, string? qrData = null, string? signatureStrokesJson = null,

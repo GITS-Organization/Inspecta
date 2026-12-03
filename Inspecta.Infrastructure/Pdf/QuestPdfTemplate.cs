@@ -42,7 +42,7 @@ public abstract class QuestPdfTemplate<TModel> : IPdfTemplate<TModel>
             page.Size(PageSizes.A4);
             page.Margin(PdfTheme.PageMargin);
             page.DefaultTextStyle(style => style
-                .FontFamily(PdfTheme.FontFamily)
+                .FontFamily(PdfTheme.FontFamilies)
                 .FontSize(PdfTheme.BodyFontSize)
                 .FontColor(PdfTheme.Navy));
             page.Header().Element(container => ComposeHeader(container, model));

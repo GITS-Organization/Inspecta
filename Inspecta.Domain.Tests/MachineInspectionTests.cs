@@ -6,6 +6,7 @@ using Inspecta.Application.Contracts.Clients;
 using Inspecta.Application.Contracts.Equipment;
 using Inspecta.Application.Exceptions;
 using Inspecta.Application.Pdf;
+using Inspecta.Application.Pdf.Models;
 using Inspecta.Application.Services;
 using Inspecta.Domain.Entities;
 using Inspecta.Domain.Enums;
@@ -551,12 +552,6 @@ public sealed class MachineInspectionTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => read.IssuedCertificateFiles.AsNoTracking().First(value => value.Id == file.Id).Content);
         Assert.Equal(file.Content, (await repository.GetForClientAsync(clientId, file.Id))!.Content);
         Assert.Null(await repository.GetForClientAsync(Guid.NewGuid(), file.Id));
-
-        // The machine's next certificate prints this one as its "Last Certificate No./Made by".
-        var previous = await repository.FindLatestForEquipmentAsync(forkliftEquipmentId, Guid.NewGuid());
-        Assert.Equal((file.CertificateNumber, "Eng. Karim", file.ExaminationDate), (previous!.CertificateNumber, previous.PreparedBy, previous.ExaminationDate));
-        Assert.Null(await repository.FindLatestForEquipmentAsync(forkliftEquipmentId, file.CertificateId));
-        Assert.Null(await repository.FindLatestForEquipmentAsync(Guid.NewGuid(), Guid.NewGuid()));
 
         var archive = await new ClientCertificateService(new EfClientRepository(read), repository).ListAsync(clientId);
         Assert.Equal(file.QrData, Assert.Single(archive).QrUrl);
@@ -1288,12 +1283,12 @@ public sealed class MachineInspectionTests : IDisposable
         var slings = await AddSlings();
         await Machines(service => service.DivideAsync(requestId, slings, inspector.Id, "inspector", Division((10, new string('7', SerialNumbers.MaxCharacters)))));
 
-        // 1000 serial characters leave 200 for the four free texts; 201 does not fit on one page.
-        var within = CompleteForm("gear") with { Texts = new Dictionary<string, string> { ["testType"] = "Visual", ["defectDescription"] = new string('d', 200) } };
+        // 1000 serial characters leave 300 for the description ("n/a" here) and the four free texts; one more does not fit on one page.
+        var within = CompleteForm("gear") with { Texts = new Dictionary<string, string> { ["testType"] = "Visual", ["defectDescription"] = new string('d', 297) } };
         await Run(service => service.SaveFormAsync(requestId, slings, inspector.Id, "inspector", within));
-        var over = CompleteForm("gear") with { Texts = new Dictionary<string, string> { ["defectDescription"] = new string('d', 201) } };
+        var over = CompleteForm("gear") with { Texts = new Dictionary<string, string> { ["defectDescription"] = new string('d', 298) } };
         var refused = await Assert.ThrowsAsync<ArgumentException>(() => Run(service => service.SaveFormAsync(requestId, slings, inspector.Id, "inspector", over)));
-        Assert.Contains("one page holds 1200", refused.Message);
+        Assert.Contains("one page holds 1300", refused.Message);
 
         // A machine that is not a gear is not held to the budget.
         await Run(service => service.SaveFormAsync(requestId, forkliftItemId, inspector.Id, "inspector",
@@ -1899,8 +1894,80 @@ public sealed class MachineInspectionTests : IDisposable
         var service = new MachineInspectionService(
             new EfCertificateRepository(db), new EfRequestRepository(db), new EfUserRepository(db), new EfEquipmentRepository(db),
             new EfClientRepository(db), generator, new EfCertificateFileRepository(db),
-            qrCodes: new Inspecta.Infrastructure.Services.QrCodeRenderer(), transactions: new EfTransactionRunner(db));
+            qrCodes: new Inspecta.Infrastructure.Services.QrCodeRenderer(), transactions: new EfTransactionRunner(db),
+            signatureImages: new EfSignatureImageRepository(db));
         return await action(service);
+    }
+
+    /// <summary>The real generator, keeping what each certificate was drawn from.</summary>
+    private sealed class Recording(IPdfGenerator inner) : IPdfGenerator
+    {
+        public List<CertificatePdfModel> Models { get; } = [];
+
+        public PdfFile Generate<TModel>(TModel model)
+        {
+            if (model is CertificatePdfModel certificate) Models.Add(certificate);
+            return inner.Generate(model);
+        }
+    }
+
+    private async Task<CertificatePdfModel> Printed(Recording recording, Guid item, Guid actorId, string role)
+    {
+        await RunWith(recording, service => service.GetPdfAsync(requestId, item, actorId, role));
+        return recording.Models[^1];
+    }
+
+    [Fact]
+    public async Task ThePrintedCertificateCarriesTheTickedTestTypesTheItemTableAndTheSignatures()
+    {
+        await SaveSignature(inspector.Id, strokes: CertificateSignatureTests.Strokes);
+        await SaveSignature(manager.Id, image: CertificateSignatureTests.Png);
+        await Start();
+        var forklift = CompleteForm("forklift") with { TestTypes = ["loadTest", "ndt"] };
+        // An app that only knows the free text.
+        var chain = CompleteForm("gear") with { Texts = new Dictionary<string, string> { ["testType"] = "Magnetic particle" } };
+        await Run(service => service.SaveFormAsync(requestId, forkliftItemId, inspector.Id, "inspector", forklift));
+        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", chain));
+        await Run(service => service.SubmitAsync(requestId, forkliftItemId, inspector.Id, "inspector"));
+        await Run(service => service.SubmitAsync(requestId, chainItemId, inspector.Id, "inspector"));
+
+        var recording = new Recording(pdfServices.GetRequiredService<IPdfGenerator>());
+        var preview = await Printed(recording, forkliftItemId, manager.Id, "technical_manager");
+        Assert.Equal(["loadTest", "ndt"], preview.TestType.Types);
+        Assert.Equal(new CertificatePdfField("Inspected Item", "Forklift Truck"), preview.ItemColumns[0][0]);
+        Assert.Contains(preview.ItemColumns.SelectMany(column => column), field => field.Value == "FK-100");
+        Assert.Equal("Eng. Karim", preview.Inspector.Name);
+        Assert.Equal(CertificateSignatureTests.Strokes, preview.Inspector.Signature!.StrokesJson);
+        Assert.Null(preview.Reviewer); // named and signed only once approved
+        var gear = await Printed(recording, chainItemId, manager.Id, "technical_manager");
+        Assert.Equal(["other"], gear.TestType.Types);
+        Assert.Equal("Magnetic particle", gear.TestType.Other);
+
+        await RunWith(recording, service => service.ApproveAsync(requestId, forkliftItemId, manager.Id, "technical_manager"));
+
+        var issued = recording.Models[^1];
+        Assert.Equal(manager.FullName, issued.Reviewer!.Name);
+        Assert.Equal(Convert.FromBase64String(CertificateSignatureTests.Png), issued.Reviewer.Signature!.Image);
+        Assert.Equal(CertificateSignatureTests.Strokes, issued.Inspector.Signature!.StrokesJson);
+    }
+
+    [Fact]
+    public async Task AnInspectorWhoRegisteredASignatureAfterSendingStillSignsTheCertificateOnApproval()
+    {
+        await SubmitBothMachines(); // nobody has a signature yet
+        var recording = new Recording(pdfServices.GetRequiredService<IPdfGenerator>());
+        var unsigned = await Printed(recording, forkliftItemId, manager.Id, "technical_manager");
+        Assert.Equal("Eng. Karim", unsigned.Inspector.Name);
+        Assert.Null(unsigned.Inspector.Signature);
+        await SaveSignature(inspector.Id, strokes: CertificateSignatureTests.Strokes);
+
+        await RunWith(recording, service => service.ApproveAsync(requestId, forkliftItemId, manager.Id, "technical_manager"));
+
+        Assert.Equal(CertificateSignatureTests.Strokes, recording.Models[^1].Inspector.Signature!.StrokesJson);
+        Assert.Null(recording.Models[^1].Reviewer!.Signature); // the manager has none: the name alone is printed
+        await using var db = CreateContext();
+        Assert.Equal(CertificateSignatureTests.Strokes,
+            db.Certificates.AsNoTracking().Single(value => value.RequestItemId == forkliftItemId).InspectorSignature!.StrokesJson);
     }
 
     private async Task SubmitBothMachines()

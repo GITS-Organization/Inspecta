@@ -101,7 +101,7 @@ internal static class IntegrityProposalLayout
             page.Size(PageSizes.A4);
             page.Margin(0);
             page.PageColor(White);
-            page.DefaultTextStyle(style => style.FontFamily(PdfTheme.FontFamily).FontColor(Navy));
+            page.DefaultTextStyle(style => style.FontFamily(PdfTheme.FontFamilies).FontColor(Navy));
             page.Content().Column(column =>
             {
                 column.Item().Height(180).Layers(layers =>
@@ -193,7 +193,7 @@ internal static class IntegrityProposalLayout
             page.MarginLeft(46);
             page.MarginRight(46);
             page.PageColor(White);
-            page.DefaultTextStyle(style => style.FontFamily(PdfTheme.FontFamily).FontSize(10).FontColor(Text).LineHeight(1.35f));
+            page.DefaultTextStyle(style => style.FontFamily(PdfTheme.FontFamilies).FontSize(10).FontColor(Text).LineHeight(1.35f));
             page.Background().Layers(layers =>
             {
                 layers.PrimaryLayer().Svg(CirclesSvg);

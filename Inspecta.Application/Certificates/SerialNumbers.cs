@@ -7,10 +7,10 @@ public static class SerialNumbers
     public const int MaxCharacters = 1000;
 
     /// <summary>
-    /// What one gear certificate can hold in all: its serial text plus the free texts (defect, repairs, tests, note). Measured on the printed
-    /// certificate: about 1250 characters in total fit on the one page (1000 of serial numbers with texts of 60 characters each fit, 100 each do not).
+    /// What one gear certificate can hold in all: its serial text, the Description box and the free texts (defect, repairs, tests, note).
+    /// Measured on the printed certificate at its fullest: 1000 characters of serial numbers leave room for about 500 more.
     /// </summary>
-    public const int PageBudget = 1200;
+    public const int PageBudget = 1300;
 
     /// <summary>The longest single serial number accepted.</summary>
     public const int MaxLength = 60;

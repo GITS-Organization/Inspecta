@@ -68,16 +68,6 @@ public sealed class EfCertificateFileRepository(InspectaDbContext dbContext) : I
         dbContext.IssuedCertificateFiles.IgnoreQueryFilters().AsNoTracking().Include(file => file.Body)
             .SingleOrDefaultAsync(file => file.VerificationCode == verificationCode, cancellationToken);
 
-    public async Task<IssuedCertificateSummary?> FindLatestForEquipmentAsync(
-        Guid equipmentId, Guid excludingCertificateId, CancellationToken cancellationToken = default)
-    {
-        // Ordered in memory: SQLite cannot order by a DateTimeOffset, and a machine has few certificates.
-        var rows = await Summaries(dbContext.IssuedCertificateFiles.AsNoTracking()
-                .Where(file => file.EquipmentId == equipmentId && file.CertificateId != excludingCertificateId))
-            .ToListAsync(cancellationToken);
-        return rows.OrderByDescending(row => row.IssuedAt).FirstOrDefault();
-    }
-
     private static IQueryable<IssuedCertificateSummary> Summaries(IQueryable<IssuedCertificateFile> files) =>
         files.Select(file => new IssuedCertificateSummary(
             file.Id, file.CertificateId, file.RequestId, file.ClientId, file.ClientName, file.ItemName,

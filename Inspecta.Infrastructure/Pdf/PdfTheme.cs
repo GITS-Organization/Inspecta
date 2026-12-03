@@ -22,4 +22,7 @@ public static class PdfTheme
 
     /// <summary>Font used by all templates: Inter when its files are embedded (see <see cref="PdfFonts"/>), otherwise QuestPDF's built-in Lato.</summary>
     public static string FontFamily => PdfFonts.Family;
+
+    /// <summary><see cref="FontFamily"/> and the font that covers what it does not (Arabic).</summary>
+    public static string[] FontFamilies => [FontFamily, PdfFonts.ArabicFamily];
 }

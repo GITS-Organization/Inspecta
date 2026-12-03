@@ -1,10 +1,14 @@
+using Inspecta.Application.Certificates;
+
 namespace Inspecta.Application.Pdf.Models;
 
 /// <summary>
-/// Everything printed on one machine's Report of Thorough Examination. <c>QrData</c> is what the QR code opens; it is
-/// given when the inspector first submits, so the preview carries it, and empty before. <c>Conclusion</c> is the verdict,
-/// one word: Satisfactory or Unsatisfactory. <c>Company</c> is the identity of the team's company; empty means the built-in one.
-/// <c>ManagerEmail</c> and <c>CoordinatorEmail</c> are the emails printed in the header.
+/// Everything printed on one machine's Report of Thorough Examination. <c>ItemColumns</c> is the "Details of item under examination"
+/// table of the machine's form. <c>Conclusion</c> is the verdict, one word: Satisfactory or Unsatisfactory (the latter prints the
+/// defect report). <c>Reviewer</c> is given only once the technical manager approved. <c>QrData</c> is what the QR code opens; it is
+/// given when the inspector first submits, so the preview carries it, and empty before. <c>Company</c> is the identity of the team's
+/// company; empty means the built-in one. <c>ManagerEmail</c> and <c>CoordinatorEmail</c> are the job's contacts.
+/// <c>ChecklistLeft</c> is how many checklist sections the form prints in the left column; empty balances the two.
 /// </summary>
 public sealed record CertificatePdfModel(
     string? CertificateNumber,
@@ -13,30 +17,28 @@ public sealed record CertificatePdfModel(
     string ClientName,
     string ClientAddress,
     string? ClientRepresentative,
-    DateOnly? LastExaminationDate,
-    string? LastCertificateNumber,
-    string? LastCertificateBy,
     DateOnly? ExaminationDate,
     DateOnly? NextExaminationDate,
     string ItemName,
     IReadOnlyList<string> Standards,
-    string? TestType,
+    TestTypeSelection TestType,
     string Conclusion,
-    IReadOnlyList<CertificatePdfField> Fields,
+    IReadOnlyList<IReadOnlyList<CertificatePdfField>> ItemColumns,
     CertificatePdfQuestionnaire Questionnaire,
     IReadOnlyList<CertificatePdfSection> Checklist,
-    string? PreparedByName,
-    string? PreparedByQualifications,
-    string? SignedBy,
-    string? SignatureStrokesJson,
+    CertificatePdfPerson Inspector,
+    CertificatePdfPerson? Reviewer,
     string? QrData = null,
     CompanyBranding? Company = null,
     string? ManagerEmail = null,
-    string? CoordinatorEmail = null)
+    string? CoordinatorEmail = null,
+    int? ChecklistLeft = null)
 {
+    /// <summary>An unsatisfactory examination is printed as the "Defect Report".</summary>
+    public bool IsDefectReport => Conclusion.StartsWith("Unsat", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
-    /// The emails printed under the company details: the technical manager's and the coordinator's of the job (once when they are the
-    /// same). Empty when neither is known.
+    /// The emails of the technical manager and the coordinator of the job (once when they are the same). Empty when neither is known.
     /// </summary>
     public IReadOnlyList<string> ContactEmails() =>
         new[] { ManagerEmail, CoordinatorEmail }
@@ -46,8 +48,29 @@ public sealed record CertificatePdfModel(
             .ToArray();
 }
 
-/// <summary>A label and its value; a missing value prints as a dash.</summary>
-public sealed record CertificatePdfField(string Label, string? Value);
+/// <summary>A box of the item table: its label, its value and the unit the form prints in it.</summary>
+public sealed record CertificatePdfField(string Label, string? Value, string? Unit = null)
+{
+    /// <summary>
+    /// What the box shows. The unit follows a value that ends in a figure and stands alone in an empty box, as on the paper form; a
+    /// value that already says its unit, or says something else, is left as written. Null when there is nothing to show.
+    /// </summary>
+    public string? Printed
+    {
+        get
+        {
+            var value = Value?.Trim();
+            if (string.IsNullOrEmpty(value)) return Unit;
+            return Unit is not null && char.IsDigit(value[^1]) ? $"{value} {Unit}" : value;
+        }
+    }
+}
+
+/// <summary>A signature as drawn strokes (normalised x,y numbers) or as a picture.</summary>
+public sealed record CertificatePdfSignature(string? StrokesJson, byte[]? Image);
+
+/// <summary>Someone named in the authorisation boxes. Without a signature only the name is printed.</summary>
+public sealed record CertificatePdfPerson(string? Name, string? Qualifications = null, CertificatePdfSignature? Signature = null);
 
 public sealed record CertificatePdfQuestionnaire(
     bool? FirstExamination,

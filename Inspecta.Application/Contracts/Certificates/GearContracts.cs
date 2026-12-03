@@ -50,4 +50,4 @@ public sealed record MachineTypeResponse(
     string Kind = "equipment");
 
 /// <summary>The most a printed certificate takes, so the screen can plan a split before it asks for one.</summary>
-public sealed record SerialLimitsResponse(int MaxCharactersPerCertificate, int MaxLengthPerSerialNumber, int MaxSerialNumbers, int PageBudgetCharacters = 1200);
+public sealed record SerialLimitsResponse(int MaxCharactersPerCertificate, int MaxLengthPerSerialNumber, int MaxSerialNumbers, int PageBudgetCharacters = 1300);

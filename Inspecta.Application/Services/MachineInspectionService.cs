@@ -96,7 +96,8 @@ public sealed class MachineInspectionService(
         var checklist = Merge(certificate.Checklist, ReadChecklist(form.Checklist, template));
         var texts = Merge(certificate.TextsOf(), ReadTexts(form.Texts));
         if (form.TestTypes is { } ticked) texts[TestTypes.TextKey] = TestTypes.Join(ticked);
-        if (match.Item?.Gear == true) EnsureGearFitsOnePage(technical.GetValueOrDefault("serialNumber") ?? item.SerialNumber, texts);
+        if (match.Item?.Gear == true)
+            EnsureGearFitsOnePage(technical.GetValueOrDefault("serialNumber") ?? item.SerialNumber, technical.GetValueOrDefault("description"), texts);
         var dates = Merge(certificate.DatesOf(), ReadDates(form.Dates));
         var answers = Merge(MachineFormRules.WithDefaults(certificate.AnswersOf()), ReadAnswers(form.Answers));
         if (answers.TryGetValue("within6Months", out var six) && !(form.Answers?.ContainsKey("within12Months") ?? false))
@@ -302,6 +303,8 @@ public sealed class MachineInspectionService(
             throw new AuthException("not_submitted", "Only a submitted certificate can be approved.", 409);
 
         var reviewer = await userRepository.GetByIdAsync(actorId, cancellationToken);
+        var inspector = await userRepository.GetByIdAsync(certificate.InspectorId, cancellationToken);
+        certificate.CompleteInspectorSignature(inspector?.CertificateSignature);
         // A signature drawn now wins over the one in the manager's profile (which may be a picture).
         var drawn = string.IsNullOrWhiteSpace(approval?.Signature) ? null : approval.Signature;
         var signature = drawn is not null ? new HandSignature(drawn, null) : reviewer?.CertificateSignature;
@@ -339,14 +342,8 @@ public sealed class MachineInspectionService(
             request.TransitionTo(JobStatus.CertificateApproved, actorId);
 
         // The PDF is drawn once, now, and filed under the client exactly as issued.
-        var (match, equipment) = await ResolveAsync(item, cancellationToken);
-        var template = TemplateOf(certificate, match);
-        var client = await FindClientAsync(request, cancellationToken);
-        var inspector = await userRepository.GetByIdAsync(certificate.InspectorId, cancellationToken);
-        var previous = await PreviousCertificateAsync(certificate, cancellationToken);
-        var company = companyBranding is null ? null : await companyBranding.GetAsync(request.ManagerId, cancellationToken);
-        var contacts = await ContactEmailsAsync(request, cancellationToken);
-        var pdf = pdfGenerator.Generate(BuildPdfModel(request, item, certificate, template, match, equipment, client, inspector, previous, company, contacts));
+        var (match, _) = await ResolveAsync(item, cancellationToken);
+        var pdf = await RenderPdfAsync(request, item, certificate, cancellationToken);
         var examined = certificate.DatesOf();
         await certificateFiles.AddAsync(
             IssuedCertificateFile.Create(
@@ -490,10 +487,22 @@ public sealed class MachineInspectionService(
         var template = TemplateOf(certificate, match);
         var client = await FindClientAsync(request, cancellationToken);
         var inspector = await userRepository.GetByIdAsync(certificate.InspectorId, cancellationToken);
-        var previous = await PreviousCertificateAsync(certificate, cancellationToken);
         var company = companyBranding is null ? null : await companyBranding.GetAsync(request.ManagerId, cancellationToken);
         var contacts = await ContactEmailsAsync(request, cancellationToken);
-        return pdfGenerator.Generate(BuildPdfModel(request, item, certificate, template, match, equipment, client, inspector, previous, company, contacts));
+        // Until approval, an inspector who registered a signature after sending the certificate already previews it signed.
+        var inspectorSignature = await PrintedSignatureAsync(
+            certificate.InspectorSignature ?? (certificate.IsApproved ? null : inspector?.CertificateSignature), cancellationToken);
+        var reviewerSignature = await PrintedSignatureAsync(certificate.ReviewerSignature, cancellationToken);
+        return pdfGenerator.Generate(BuildPdfModel(
+            request, item, certificate, template, match, equipment, client, inspector, company, contacts, inspectorSignature, reviewerSignature));
+    }
+
+    private async Task<CertificatePdfSignature?> PrintedSignatureAsync(HandSignature? signature, CancellationToken cancellationToken)
+    {
+        if (signature is null) return null;
+        if (signature.ImageHash is null) return new CertificatePdfSignature(signature.StrokesJson, null);
+        var picture = signatureImages is null ? null : await signatureImages.FindAsync(signature.ImageHash, cancellationToken);
+        return picture is null ? null : new CertificatePdfSignature(null, picture);
     }
 
     /// <summary>
@@ -635,14 +644,7 @@ public sealed class MachineInspectionService(
         if (certificate.IsApproved && await certificateFiles.GetByCertificateIdAsync(certificate.Id, cancellationToken) is { } issued)
             return new PdfFile(issued.Content, issued.FileName);
 
-        var (match, equipment) = await ResolveAsync(item, cancellationToken);
-        var template = TemplateOf(certificate, match);
-        var client = await FindClientAsync(request, cancellationToken);
-        var inspector = await userRepository.GetByIdAsync(certificate.InspectorId, cancellationToken);
-        var previous = await PreviousCertificateAsync(certificate, cancellationToken);
-        var company = companyBranding is null ? null : await companyBranding.GetAsync(request.ManagerId, cancellationToken);
-        var contacts = await ContactEmailsAsync(request, cancellationToken);
-        return pdfGenerator.Generate(BuildPdfModel(request, item, certificate, template, match, equipment, client, inspector, previous, company, contacts));
+        return await RenderPdfAsync(request, item, certificate, cancellationToken);
     }
 
     public async Task<MachineListResponse> DeliverAsync(
@@ -1053,9 +1055,10 @@ public sealed class MachineInspectionService(
         Item? equipment,
         Client? client,
         AppUser? inspector,
-        IssuedCertificateSummary? previous,
         CompanyBranding? company,
-        (string? Manager, string? Coordinator) contacts)
+        (string? Manager, string? Coordinator) contacts,
+        CertificatePdfSignature? inspectorSignature,
+        CertificatePdfSignature? reviewerSignature)
     {
         var texts = MachineFormRules.WithDefaults(certificate.TextsOf());
         var dates = certificate.DatesOf();
@@ -1075,7 +1078,9 @@ public sealed class MachineInspectionService(
         var preparedName = Text("preparedByName") ?? inspector?.FullName;
         var qualifications = Text("preparedByQualifications") ??
                              (inspector is null ? null : string.Join(", ", inspector.Qualifications.Select(value => value.Name)));
-        var preparedBy = string.Join(", ", new[] { preparedName, qualifications }.Where(value => !string.IsNullOrWhiteSpace(value)));
+        var savedTestTypes = certificate.TextsOf().GetValueOrDefault(TestTypes.TextKey);
+        var testType = TestTypes.Selected(savedTestTypes, Text("testType") ?? (savedTestTypes is null ? equipment?.TestType : null));
+        var printedName = match.Item?.PrintedName ?? match.Item?.Name ?? item.Name;
 
         return new CertificatePdfModel(
             certificate.CertificateNumber,
@@ -1084,19 +1089,13 @@ public sealed class MachineInspectionService(
             request.ClientName,
             !string.IsNullOrWhiteSpace(client?.Location) ? client.Location : request.Location,
             Text("clientRepresentative") ?? PrimaryContact(client),
-            previous?.ExaminationDate ??
-                (equipment?.LastInspectionAt is { } last ? DateOnly.FromDateTime(last.UtcDateTime) : null),
-            previous?.CertificateNumber,
-            previous?.PreparedBy,
             Date("examination"),
             Date("nextExamination"),
-            match.Item?.Name ?? item.Name,
+            printedName,
             standards,
-            Text("testType") ?? equipment?.TestType,
+            testType,
             result?.Label() ?? Text("conclusion") ?? MachineFormRules.DefaultConclusion,
-            template.Fields
-                .Select(field => new CertificatePdfField(field.Label, ValueOf(field, technical, item, equipment, match)))
-                .ToArray(),
+            CertificateItemTable.Columns(template, printedName, field => ValueOf(field, technical, item, equipment, match)),
             new CertificatePdfQuestionnaire(
                 Answer("firstExamination"),
                 Answer("installedCorrectly"),
@@ -1122,14 +1121,14 @@ public sealed class MachineInspectionService(
                             : new CertificatePdfRow(row.Label, null, null);
                     }).ToArray()))
                 .ToArray(),
-            preparedName,
-            string.IsNullOrWhiteSpace(qualifications) ? null : qualifications,
-            certificate.ReviewerName,
-            certificate.SignatureStrokesJson,
+            new CertificatePdfPerson(preparedName, string.IsNullOrWhiteSpace(qualifications) ? null : qualifications, inspectorSignature),
+            // The technical manager is named and signs only once the certificate is approved.
+            certificate.IsApproved ? new CertificatePdfPerson(certificate.ReviewerName, null, reviewerSignature) : null,
             certificate.QrData,
             company,
             contacts.Manager,
-            contacts.Coordinator);
+            contacts.Coordinator,
+            template.ChecklistLeft);
     }
 
     // The header of the certificate shows the reviewer's (the technical manager the job was given to) and the coordinator's email.
@@ -1193,12 +1192,6 @@ public sealed class MachineInspectionService(
             : null;
         return (CertificateTemplateCatalog.Resolve(item.Name, equipment?.Name), equipment);
     }
-
-    // The machine's previous certificate in the archive, printed as "Last Certificate No./Made by".
-    private async Task<IssuedCertificateSummary?> PreviousCertificateAsync(InspectionCertificate certificate, CancellationToken cancellationToken) =>
-        certificate.EquipmentId is Guid equipmentId
-            ? await certificateFiles.FindLatestForEquipmentAsync(equipmentId, certificate.Id, cancellationToken)
-            : null;
 
     private async Task<Client?> FindClientAsync(InspectionRequest request, CancellationToken cancellationToken) =>
         request.ClientId is Guid id ? await clientRepository.GetByIdAsync(id, tracking: false, cancellationToken) : null;
@@ -1284,14 +1277,15 @@ public sealed class MachineInspectionService(
         return result;
     }
 
-    // A gear certificate is one page: its serial text and its free texts share one budget of characters.
-    private static void EnsureGearFitsOnePage(string? serialNumbers, IReadOnlyDictionary<string, string> texts)
+    // A gear certificate is one page: its serial text, its description and its free texts share one budget of characters.
+    private static void EnsureGearFitsOnePage(string? serialNumbers, string? description, IReadOnlyDictionary<string, string> texts)
     {
-        var used = (serialNumbers?.Trim().Length ?? 0) + new[] { "defectDescription", "repairsRequired", "testsCarriedOut", "note" }
-            .Sum(key => texts.TryGetValue(key, out var value) ? value.Trim().Length : 0);
+        var used = (serialNumbers?.Trim().Length ?? 0) + (description?.Trim().Length ?? 0) +
+                   new[] { "defectDescription", "repairsRequired", "testsCarriedOut", "note" }
+                       .Sum(key => texts.TryGetValue(key, out var value) ? value.Trim().Length : 0);
         if (used > SerialNumbers.PageBudget)
             throw new ArgumentException(
-                $"The serial numbers and the texts take {used} characters and one page holds {SerialNumbers.PageBudget}. Shorten the texts or move serial numbers to another certificate.");
+                $"The serial numbers, the description and the texts take {used} characters and one page holds {SerialNumbers.PageBudget}. Shorten them or move serial numbers to another certificate.");
     }
 
     private static Dictionary<string, string> ReadFields(IReadOnlyDictionary<string, string>? fields, CertificateTemplate template)

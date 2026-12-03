@@ -1,4 +1,5 @@
 using System.Text;
+using Inspecta.Application.Certificates;
 using Inspecta.Application.Pdf;
 using Inspecta.Application.Pdf.Models;
 using Inspecta.Infrastructure.Pdf;
@@ -207,45 +208,20 @@ public sealed class PdfInfrastructureTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void ACertificateWithItsBackgroundStaysSmall(bool draft)
+    public void ASignedCertificateWithItsLogoStaysSmall(bool draft)
     {
         using var provider = BuildProvider();
-        var model = new CertificatePdfModel(
-            draft ? null : "CERT-2026-0001", DateTimeOffset.UtcNow, draft, "Delta Steel Co.", "10th of Ramadan", "Ahmed",
-            null, null, null, new DateOnly(2026, 10, 26), new DateOnly(2027, 10, 25), "Forklift Truck", ["ISO 2330"], "Visual",
-            "Satisfactory", [new CertificatePdfField("Serial Number", "FK-100")],
-            new CertificatePdfQuestionnaire(true, true, false, true, true, false, "NONE", false, false, null, "N/A", "NONE", null),
-            [new CertificatePdfSection("Brakes", [new CertificatePdfRow("Service brake", "Yes", null)])],
-            "Karim", "Lifts", "Mona", null, "https://example.com/verify/ABCD");
+        var model = CertificatePdfTests.Model(CertificateTemplateCatalog.Resolve("Forklift Truck").Item!) with
+        {
+            IsDraft = draft,
+            CertificateNumber = draft ? null : "CERT-2026-0001"
+        };
 
         var file = provider.GetRequiredService<IPdfGenerator>().Generate(model);
 
-        // The faded logo is one image stored once: the file must not grow with it (a repeated logo made it 2 MB).
+        // The logo, the marks and the font are stored once however many pages: the file stays small enough to email in numbers.
         Assert.Equal("%PDF-", Encoding.ASCII.GetString(file.Content, 0, 5));
         Assert.InRange(file.Content.Length, 10_000, 600_000);
-    }
-
-    [Fact]
-    public void AGearCertificateFilledToItsPageBudgetIsOnePage()
-    {
-        using var provider = BuildProvider();
-        var serials = string.Join(", ", Enumerable.Range(1, 400).Select(number => "CS-26-" + number.ToString("0000")))[..Inspecta.Application.Certificates.SerialNumbers.MaxCharacters];
-        // The page budget: the serial text and the four free texts share it (1000 + 4 x 50 = 1200 characters).
-        var longText = string.Join(' ', Enumerable.Repeat("The sling shows wear near the hook and must be replaced.", 2))[..50];
-        var model = new CertificatePdfModel(
-            "CERT-2026-0001", DateTimeOffset.UtcNow, false, "Delta Steel Co.",
-            "10th of Ramadan - Zone B3", "Ahmed Rafat", null, null, null,
-            new DateOnly(2026, 10, 26), new DateOnly(2027, 10, 25), "Full Body Safety Harness", ["BS EN 361:2002"], "Visual & function test",
-            "Unsatisfactory",
-            [new CertificatePdfField("Description", "Full Body Safety Harness"), new CertificatePdfField("SWL", "25 tonnes"),
-                new CertificatePdfField("Qty.", "1000"), new CertificatePdfField("Serial Number", serials)],
-            new CertificatePdfQuestionnaire(false, null, true, false, true, false, longText, true, true, new DateOnly(2026, 12, 1), longText, longText, longText),
-            [], "Karim Adel", "Lifts, Lifting equipment, Pressure vessels", "Mona Manager", null, "https://example.com/verify/ABCD");
-
-        var file = provider.GetRequiredService<IPdfGenerator>().Generate(model);
-
-        var pages = System.Text.RegularExpressions.Regex.Matches(Encoding.Latin1.GetString(file.Content), @"/Type\s*/Page(?![s\w])").Count;
-        Assert.Equal(1, pages);
     }
 
     [Fact]

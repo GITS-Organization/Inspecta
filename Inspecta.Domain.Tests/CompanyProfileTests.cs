@@ -421,13 +421,8 @@ public sealed class CompanyProfileTests : IDisposable
         public EmailBranding Get() => branding;
     }
 
-    private static CertificatePdfModel Certificate(CompanyBranding? company) => new(
-        "CERT-2026-0001", DateTimeOffset.UtcNow, false, "Delta Steel Co.", "10th of Ramadan", "Ahmed",
-        null, null, null, new DateOnly(2026, 10, 26), new DateOnly(2027, 10, 25), "Forklift Truck", ["ISO 2330"], "Visual",
-        "Satisfactory", [new CertificatePdfField("Serial Number", "FK-100")],
-        new CertificatePdfQuestionnaire(true, true, false, true, true, false, "NONE", false, false, null, "N/A", "NONE", null),
-        [new CertificatePdfSection("Brakes", [new CertificatePdfRow("Service brake", "Yes", null)])],
-        "Karim", "Lifts", "Mona", null, "https://example.com/verify/ABCD", company);
+    private static CertificatePdfModel Certificate(CompanyBranding? company) =>
+        CertificatePdfTests.Model(Inspecta.Application.Certificates.CertificateTemplateCatalog.Resolve("Forklift Truck").Item!) with { Company = company, ManagerEmail = null, CoordinatorEmail = null };
 
     private static QuotationPdfModel Quotation(CompanyBranding company) => new(
         "ACM/001/2026 rev01", "QT-2026-0001", "Delta Steel Co.", "Ahmed", "Forklift Truck", DateTimeOffset.UtcNow,

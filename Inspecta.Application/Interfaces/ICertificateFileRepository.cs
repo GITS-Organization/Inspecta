@@ -54,9 +54,6 @@ public interface ICertificateFileRepository
     /// <summary>The issued file (with its PDF) for the code in its QR, ignoring the team filter, for the public download.</summary>
     Task<IssuedCertificateFile?> GetByVerificationCodeAsync(string verificationCode, CancellationToken cancellationToken = default);
 
-    /// <summary>The newest certificate issued for a registered machine, other than <paramref name="excludingCertificateId"/>.</summary>
-    Task<IssuedCertificateSummary?> FindLatestForEquipmentAsync(Guid equipmentId, Guid excludingCertificateId, CancellationToken cancellationToken = default);
-
     /// <summary>
     /// Makes sure the year's counter of a team exists. Done before a transaction that takes several numbers, so that creating
     /// the counter (which two approvals could race for) never happens inside it.

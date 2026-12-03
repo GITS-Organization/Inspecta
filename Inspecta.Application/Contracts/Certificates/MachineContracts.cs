@@ -277,7 +277,7 @@ public sealed record SaveMachineFormRequest
 /// <summary>Optional details when the technical manager approves a machine.</summary>
 public sealed record ApproveMachineRequest
 {
-    /// <summary>The hand-drawn signature as normalised strokes (a JSON array); printed above the manager's name.</summary>
+    /// <summary>The hand-drawn signature as normalised strokes (a JSON array); printed under the manager's name.</summary>
     public string? Signature { get; init; }
 
     /// <summary>Keep this signature for the next approvals, so it need not be drawn again.</summary>

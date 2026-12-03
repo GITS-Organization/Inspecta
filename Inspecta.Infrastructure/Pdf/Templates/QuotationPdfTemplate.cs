@@ -99,7 +99,7 @@ public sealed class QuotationPdfTemplate : QuestPdfTemplate<QuotationPdfModel>
             page.MarginHorizontal(PdfTheme.PageMargin);
             page.PageColor(PdfTheme.White);
             page.DefaultTextStyle(style => style
-                .FontFamily(PdfTheme.FontFamily)
+                .FontFamily(PdfTheme.FontFamilies)
                 .FontSize(10)
                 .FontColor(PdfTheme.Body)
                 .LineHeight(1.3f));
@@ -528,7 +528,7 @@ public sealed class QuotationPdfTemplate : QuestPdfTemplate<QuotationPdfModel>
             page.Size(PageSizes.A4);
             page.Margin(0);
             page.PageColor(PdfTheme.White);
-            page.DefaultTextStyle(style => style.FontFamily(PdfTheme.FontFamily).FontColor(PdfTheme.Navy));
+            page.DefaultTextStyle(style => style.FontFamily(PdfTheme.FontFamilies).FontColor(PdfTheme.Navy));
             page.Background().Svg(PdfAssets.GridSvg(PageWidth, PageHeight));
             page.Content().PaddingTop(236).AlignCenter().Column(column =>
             {
