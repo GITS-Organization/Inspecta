@@ -1846,8 +1846,42 @@ public sealed class MachineInspectionTests : IDisposable
             new EfCertificateFileRepository(db),
             qrCodes: new Inspecta.Infrastructure.Services.QrCodeRenderer(),
             transactions: new EfTransactionRunner(db),
-            verificationDomains: new EfCompanyVerificationDomainRepository(db));
+            verificationDomains: new EfCompanyVerificationDomainRepository(db),
+            signatureImages: new EfSignatureImageRepository(db));
         return await action(service);
+    }
+
+    private async Task SaveSignature(Guid userId, string? strokes = null, string? image = null)
+    {
+        await using var db = CreateContext();
+        await new CertificateSignatureService(new EfUserRepository(db), new EfSignatureImageRepository(db), new PdfImageReader())
+            .SaveAsync(userId, new Application.Contracts.Auth.SaveCertificateSignatureRequest { Strokes = strokes, ImageBase64 = image });
+    }
+
+    [Fact]
+    public async Task ACertificateKeepsTheSignaturesItWasSentAndApprovedWith()
+    {
+        await SaveSignature(inspector.Id, strokes: CertificateSignatureTests.Strokes);
+        await SaveSignature(manager.Id, image: CertificateSignatureTests.Png);
+        await Start();
+        await Run(service => service.SaveFormAsync(requestId, forkliftItemId, inspector.Id, "inspector", CompleteForm("forklift")));
+        await Run(service => service.SaveFormAsync(requestId, chainItemId, inspector.Id, "inspector", CompleteForm("gear")));
+        await Run(service => service.SubmitAsync(requestId, forkliftItemId, inspector.Id, "inspector"));
+        await Run(service => service.SubmitAsync(requestId, chainItemId, inspector.Id, "inspector"));
+        await SaveSignature(inspector.Id); // removed afterwards: the certificates already sent keep it
+
+        await Run(service => service.ApproveAsync(requestId, forkliftItemId, manager.Id, "technical_manager"));
+        await Run(service => service.ApproveAsync(requestId, chainItemId, manager.Id, "technical_manager",
+            new ApproveMachineRequest { Signature = "[[0.2,0.2,0.4,0.4]]", RememberSignature = true }));
+
+        await using var db = CreateContext();
+        var forklift = db.Certificates.AsNoTracking().Single(value => value.RequestItemId == forkliftItemId);
+        Assert.Equal(CertificateSignatureTests.Strokes, forklift.InspectorSignature!.StrokesJson);
+        Assert.Equal(db.SignatureImages.Single().Hash, forklift.ReviewerSignature!.ImageHash);
+        var chain = db.Certificates.AsNoTracking().Single(value => value.RequestItemId == chainItemId);
+        Assert.Equal("[[0.2,0.2,0.4,0.4]]", chain.ReviewerSignature!.StrokesJson);
+        // The remembered drawing took the place of the manager's picture.
+        Assert.Equal("[[0.2,0.2,0.4,0.4]]", db.Users.AsNoTracking().Single(value => value.Id == manager.Id).CertificateSignature!.StrokesJson);
     }
 
     /// <summary>The real generator, except that it fails on the given call: a PDF that cannot be drawn halfway through an approval.</summary>

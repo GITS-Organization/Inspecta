@@ -223,7 +223,8 @@ public class AuthService : IAuthService
             company?.SubscriptionEndDate,
             Authorization.RolePermissions.For(Authorization.RoleNames.Of(user.Role)),
             user.JobTitle,
-            user.Phone);
+            user.Phone,
+            user.CertificateSignature is not null);
 
     // Everyone but the platform owner works inside a company, and the company must be on with a valid subscription.
     private async Task EnsureManagerSubscriptionActiveAsync(

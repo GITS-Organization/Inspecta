@@ -482,7 +482,8 @@ public sealed class UserManagementService(
         company?.SubscriptionEndDate,
         Authorization.RolePermissions.For(Authorization.RoleNames.Of(user.Role)),
         user.JobTitle,
-        user.Phone);
+        user.Phone,
+        user.CertificateSignature is not null);
 
     private async Task<AuthUserResponse> ResponseAsync(AppUser user, CancellationToken cancellationToken) =>
         ToResponse(user, companies is not null && user.CompanyId is { } id ? await companies.GetByIdAsync(id, tracking: false, cancellationToken) : null);

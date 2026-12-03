@@ -11,8 +11,26 @@ namespace Inspecta.Api.Controllers;
 /// <summary>Admin-only operations for managing users and their technical manager assignments.</summary>
 [ApiController]
 [Route("api/v1/users")]
-public sealed class UsersController(IUserManagementService userManagementService) : ControllerBase
+public sealed class UsersController(IUserManagementService userManagementService, ICertificateSignatureService signatures) : ControllerBase
 {
+    /// <summary>The signature a user puts on certificates.</summary>
+    [RequirePermission(Permissions.PlatformAdminister)]
+    [HttpGet("{userId:guid}/certificate-signature")]
+    [ProducesResponseType<CertificateSignatureResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CertificateSignatureResponse>> GetCertificateSignature(Guid userId, CancellationToken cancellationToken) =>
+        Ok(await signatures.GetAsync(userId, cancellationToken));
+
+    /// <summary>Save or remove a user's signature on their behalf: <c>strokes</c> or <c>imageBase64</c>, neither removes it.</summary>
+    [RequirePermission(Permissions.PlatformAdminister)]
+    [HttpPut("{userId:guid}/certificate-signature")]
+    [ProducesResponseType<CertificateSignatureResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CertificateSignatureResponse>> SaveCertificateSignature(
+        Guid userId, SaveCertificateSignatureRequest request, CancellationToken cancellationToken) =>
+        Ok(await signatures.SaveAsync(userId, request, cancellationToken));
+
     /// <summary>List users, optionally filtering by technical manager, role, or active status.</summary>
     [RequirePermission(Permissions.PlatformAdminister)]
     [HttpGet]

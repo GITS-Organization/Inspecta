@@ -17,7 +17,7 @@ namespace Inspecta.Infrastructure.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.22")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -85,6 +85,10 @@ namespace Inspecta.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
+
+                    b.Property<string>("SignatureImageHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("SignatureImageId")
                         .HasColumnType("text");
@@ -706,6 +710,13 @@ namespace Inspecta.Infrastructure.Data.Migrations
                     b.Property<Guid>("InspectorId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("InspectorSignatureImageHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("InspectorSignatureStrokesJson")
+                        .HasColumnType("text");
+
                     b.Property<DateOnly?>("IssueDate")
                         .HasColumnType("date");
 
@@ -739,6 +750,10 @@ namespace Inspecta.Infrastructure.Data.Migrations
 
                     b.Property<string>("ReviewerName")
                         .HasColumnType("text");
+
+                    b.Property<string>("ReviewerSignatureImageHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<DateTimeOffset?>("SentAt")
                         .HasColumnType("timestamp with time zone");
@@ -2105,6 +2120,24 @@ namespace Inspecta.Infrastructure.Data.Migrations
                     b.HasIndex("RequestId", "CreatedAt");
 
                     b.ToTable("ReviewComments");
+                });
+
+            modelBuilder.Entity("Inspecta.Domain.Entities.SignatureImage", b =>
+                {
+                    b.Property<string>("Hash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Hash");
+
+                    b.ToTable("SignatureImages");
                 });
 
             modelBuilder.Entity("Inspecta.Domain.Entities.AppUser", b =>

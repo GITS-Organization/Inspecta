@@ -212,6 +212,11 @@ public sealed class PermissionGuardTests
         ["TeamCoordinatorsController.List"] = "admin,technical_manager,coordinator",
         ["TechnicalManagersController.Create"] = "admin",
         ["TechnicalManagersController.UpdateSubscription"] = "admin",
+        // The signature on certificates (2026-12-03): new endpoints.
+        ["AuthController.GetMyCertificateSignature"] = "any",
+        ["AuthController.SaveMyCertificateSignature"] = "any",
+        ["UsersController.GetCertificateSignature"] = "admin",
+        ["UsersController.SaveCertificateSignature"] = "admin",
         ["UsersController.List"] = "admin",
         ["UsersController.GetById"] = "admin",
         ["UsersController.Create"] = "admin",

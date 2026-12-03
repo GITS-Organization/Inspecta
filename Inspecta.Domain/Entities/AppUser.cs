@@ -58,11 +58,30 @@ public class AppUser
     public string QualificationsJson { get; private set; } = "[]";
     public string? SignatureImageId { get; private set; }
 
-    /// <summary>The hand-drawn signature (normalised strokes) put on the certificates this user approves. Empty until saved.</summary>
+    /// <summary>The hand-drawn signature (normalised strokes) put on certificates. Empty when none is saved or a picture is used.</summary>
     public string? SignatureStrokesJson { get; private set; }
 
-    public void SetSignature(string? strokesJson) =>
+    /// <summary>The hash of the uploaded signature picture (see <see cref="SignatureImage"/>), used instead of drawn strokes.</summary>
+    public string? SignatureImageHash { get; private set; }
+
+    /// <summary>The signature printed on the certificates this user prepares or approves, if they registered one.</summary>
+    [NotMapped]
+    public HandSignature? CertificateSignature => HandSignature.Of(SignatureStrokesJson, SignatureImageHash);
+
+    /// <summary>Saves a drawn signature in place of any other; <c>null</c> removes the signature.</summary>
+    public void SetSignature(string? strokesJson)
+    {
         SignatureStrokesJson = string.IsNullOrWhiteSpace(strokesJson) ? null : strokesJson.Trim();
+        SignatureImageHash = null;
+    }
+
+    /// <summary>Uses an uploaded picture as the signature, in place of any other.</summary>
+    public void SetSignatureImage(string imageHash)
+    {
+        if (string.IsNullOrWhiteSpace(imageHash)) throw new ArgumentException("The signature picture is required.", nameof(imageHash));
+        SignatureImageHash = imageHash;
+        SignatureStrokesJson = null;
+    }
     public bool IsOnLeave { get; private set; }
     public DateTimeOffset? LeaveUntil { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; } = DateTimeOffset.UtcNow;

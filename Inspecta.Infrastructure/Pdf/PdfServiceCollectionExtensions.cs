@@ -1,3 +1,4 @@
+using Inspecta.Application.Interfaces;
 using Inspecta.Application.Pdf;
 using Inspecta.Application.Pdf.Models;
 using Inspecta.Infrastructure.Pdf.Templates;
@@ -28,6 +29,7 @@ public static class PdfServiceCollectionExtensions
         QuestPDF.Settings.CheckIfAllTextGlyphsAreAvailable = false;
 
         services.AddSingleton<IPdfGenerator, PdfGenerator>();
+        services.AddSingleton<IImageReader, PdfImageReader>();
         services.AddPdfTemplate<QuotationPdfModel, QuotationPdfTemplate>();
         services.AddPdfTemplate<CertificatePdfModel, CertificatePdfTemplate>();
         services.AddPdfTemplate<InvoicePdfModel, InvoicePdfTemplate>();

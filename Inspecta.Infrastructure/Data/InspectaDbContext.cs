@@ -37,6 +37,7 @@ public sealed class InspectaDbContext(
     public DbSet<QuotationDraft> QuotationDrafts => Set<QuotationDraft>();
     public DbSet<CertificateCounter> CertificateCounters => Set<CertificateCounter>();
     public DbSet<IssuedCertificateFile> IssuedCertificateFiles => Set<IssuedCertificateFile>();
+    public DbSet<SignatureImage> SignatureImages => Set<SignatureImage>();
     public DbSet<JobReportFile> JobReportFiles => Set<JobReportFile>();
     public DbSet<ReviewComment> ReviewComments => Set<ReviewComment>();
     public DbSet<CertificateDelivery> CertificateDeliveries => Set<CertificateDelivery>();
@@ -84,6 +85,13 @@ public sealed class InspectaDbContext(
         user.Property(item => item.Role).HasConversion<string>().HasMaxLength(32);
         user.Property(item => item.QualificationsJson).HasMaxLength(4000).IsRequired();
         user.Property(item => item.SubscriptionStatus).HasConversion<string>().HasMaxLength(24);
+        user.Property(item => item.SignatureImageHash).HasMaxLength(64);
+
+        // Pictures are found only by the hash a user or a certificate of the caller's own company holds.
+        var signatureImage = modelBuilder.Entity<SignatureImage>();
+        signatureImage.HasKey(item => item.Hash);
+        signatureImage.Property(item => item.Hash).HasMaxLength(64);
+        signatureImage.Property(item => item.Content).IsRequired();
 
         var refreshToken = modelBuilder.Entity<RefreshToken>();
         refreshToken.HasKey(item => item.Id);
@@ -261,6 +269,8 @@ public sealed class InspectaDbContext(
         certificate.HasIndex(item => new { item.RequestId, item.RequestItemId }).IsUnique();
         certificate.Property(item => item.FunctionCheck).HasConversion<string>().HasMaxLength(24);
         certificate.Property(item => item.FinalResult).HasConversion<string>().HasMaxLength(32);
+        certificate.Property(item => item.InspectorSignatureImageHash).HasMaxLength(64);
+        certificate.Property(item => item.ReviewerSignatureImageHash).HasMaxLength(64);
         certificate.HasIndex(item => item.VerificationCode);
         certificate.HasIndex(item => item.CertificateNumber);
 

@@ -140,6 +140,8 @@ builder.Services.AddScoped<IQuoteService, QuoteService>();
 builder.Services.AddScoped<ICertificateRepository, EfCertificateRepository>();
 builder.Services.AddScoped<ICertificateService, CertificateService>();
 builder.Services.AddScoped<ICertificateFileRepository, EfCertificateFileRepository>();
+builder.Services.AddScoped<ISignatureImageRepository, EfSignatureImageRepository>();
+builder.Services.AddScoped<ICertificateSignatureService, CertificateSignatureService>();
 builder.Services.AddScoped<ICertificateDeliveryRepository, EfCertificateDeliveryRepository>();
 builder.Services.AddSingleton(new Inspecta.Application.Certificates.CertificateOptions(
     builder.Configuration["Certificates:PublicBaseUrl"] is { Length: > 0 } publicBaseUrl ? publicBaseUrl : "https://api.gitsplatform.com",

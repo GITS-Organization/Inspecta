@@ -25,7 +25,8 @@ public sealed class MachineInspectionService(
     ICompanyBrandingProvider? companyBranding = null,
     IJobReportRepository? jobReports = null,
     JobReportOptions? reportOptions = null,
-    ICompanyVerificationDomainRepository? verificationDomains = null) : IMachineInspectionService
+    ICompanyVerificationDomainRepository? verificationDomains = null,
+    ISignatureImageRepository? signatureImages = null) : IMachineInspectionService
 {
     private const int MaxTextLength = 4000;
 
@@ -262,7 +263,7 @@ public sealed class MachineInspectionService(
         var inspector = await userRepository.GetByIdAsync(certificate.InspectorId, cancellationToken);
         var preparedBy = inspector?.FullName ?? "Inspector";
         var qualifications = inspector is null ? null : string.Join(", ", inspector.Qualifications.Select(value => value.Name));
-        certificate.SubmitForm(preparedBy, qualifications);
+        certificate.SubmitForm(preparedBy, qualifications, inspector?.CertificateSignature);
         if (certificate.VerificationCode is null)
         {
             var reserved = NewVerificationCode();
@@ -301,16 +302,19 @@ public sealed class MachineInspectionService(
             throw new AuthException("not_submitted", "Only a submitted certificate can be approved.", 409);
 
         var reviewer = await userRepository.GetByIdAsync(actorId, cancellationToken);
-        var signature = !string.IsNullOrWhiteSpace(approval?.Signature) ? approval.Signature : reviewer?.SignatureStrokesJson;
+        // A signature drawn now wins over the one in the manager's profile (which may be a picture).
+        var drawn = string.IsNullOrWhiteSpace(approval?.Signature) ? null : approval.Signature;
+        var signature = drawn is not null ? new HandSignature(drawn, null) : reviewer?.CertificateSignature;
         var number = await certificateFiles.NextCertificateNumberAsync(request.ManagerId ?? Guid.Empty, DateTimeOffset.UtcNow.Year, cancellationToken);
         for (var skipped = 0; skipped < 50 && await certificateFiles.NumberTakenAsync(request.ManagerId ?? Guid.Empty, number, certificate.Id, cancellationToken); skipped++)
             number = await certificateFiles.NextCertificateNumberAsync(request.ManagerId ?? Guid.Empty, DateTimeOffset.UtcNow.Year, cancellationToken);
         // The code and QR were reserved on submit and are kept; older submissions get them now.
         var code = certificate.VerificationCode ?? NewVerificationCode();
         certificate.ApproveForm(
-            actorId, reviewer?.FullName ?? string.Empty, number, code, certificate.QrData ?? await VerifyUrlAsync(request.ManagerId, code, cancellationToken), signature);
-        if (approval is { RememberSignature: true } && !string.IsNullOrWhiteSpace(approval.Signature))
-            reviewer?.SetSignature(approval.Signature);
+            actorId, reviewer?.FullName ?? string.Empty, number, code, certificate.QrData ?? await VerifyUrlAsync(request.ManagerId, code, cancellationToken),
+            signature?.StrokesJson, signature?.ImageHash);
+        if (approval is { RememberSignature: true } && drawn is not null)
+            reviewer?.SetSignature(drawn);
 
         if (certificate.EquipmentId is Guid equipmentId &&
             certificate.DatesOf() is { } dates &&

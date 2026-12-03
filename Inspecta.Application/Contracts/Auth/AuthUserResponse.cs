@@ -21,4 +21,6 @@ public sealed record AuthUserResponse(
 	/// <summary>Printed under the name in the signature of the quotations this user prepares; null prints "Coordinator".</summary>
 	string? JobTitle = null,
 	/// <summary>Printed under the name in the signature of the quotations this user prepares, after the job title.</summary>
-	string? Phone = null);
+	string? Phone = null,
+	/// <summary>Whether the user saved a signature for certificates (see <c>auth/me/certificate-signature</c>).</summary>
+	bool HasCertificateSignature = false);

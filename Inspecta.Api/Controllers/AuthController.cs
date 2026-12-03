@@ -10,7 +10,7 @@ namespace Inspecta.Api.Controllers;
 /// <summary>Authenticate users and manage access-token sessions.</summary>
 [ApiController]
 [Route("api/v1/auth")]
-public sealed class AuthController(IAuthService authService) : ControllerBase
+public sealed class AuthController(IAuthService authService, ICertificateSignatureService signatures) : ControllerBase
 {
     public const string LoginRateLimitPolicy = "auth-login";
     public const string RefreshRateLimitPolicy = "auth-refresh";
@@ -98,6 +98,33 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
         }
 
         return Ok(await authService.UpdateMySignatureAsync(userId, request, cancellationToken));
+    }
+
+    /// <summary>The signature the signed-in user puts on certificates.</summary>
+    [Authorize]
+    [HttpGet("me/certificate-signature")]
+    [ProducesResponseType<CertificateSignatureResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<CertificateSignatureResponse>> GetMyCertificateSignature(CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var userId)) return Unauthorized();
+        return Ok(await signatures.GetAsync(userId, cancellationToken));
+    }
+
+    /// <summary>Save the signature the signed-in user puts on certificates: drawn strokes or an uploaded picture.</summary>
+    /// <remarks>
+    /// Any signed-in user. An inspector's signature is printed on the certificates they send to review; a technical manager's on the ones they
+    /// approve. Send <c>strokes</c> or <c>imageBase64</c> (PNG or JPEG, at most 300 KB), not both; sending neither removes the signature.
+    /// Certificates already approved keep the signature they were issued with.
+    /// </remarks>
+    [Authorize]
+    [HttpPut("me/certificate-signature")]
+    [ProducesResponseType<CertificateSignatureResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<CertificateSignatureResponse>> SaveMyCertificateSignature(
+        [FromBody] SaveCertificateSignatureRequest request, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var userId)) return Unauthorized();
+        return Ok(await signatures.SaveAsync(userId, request, cancellationToken));
     }
 
     /// <summary>Revoke the supplied refresh token or all refresh tokens for the current user.</summary>

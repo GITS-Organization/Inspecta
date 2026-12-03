@@ -21,6 +21,17 @@ public sealed class InspectionCertificate
     public string DatesJson { get; private set; } = "{}";
     public string AnswersJson { get; private set; } = "{}";
     public string SignatureStrokesJson { get; private set; } = "[]";
+    public string? ReviewerSignatureImageHash { get; private set; }
+    public string? InspectorSignatureStrokesJson { get; private set; }
+    public string? InspectorSignatureImageHash { get; private set; }
+
+    /// <summary>The inspector's signature as it was when the certificate was sent to review.</summary>
+    [NotMapped]
+    public HandSignature? InspectorSignature => HandSignature.Of(InspectorSignatureStrokesJson, InspectorSignatureImageHash);
+
+    /// <summary>The signature the technical manager approved with; none before approval.</summary>
+    [NotMapped]
+    public HandSignature? ReviewerSignature => IsApproved ? HandSignature.Of(SignatureStrokesJson, ReviewerSignatureImageHash) : null;
     public ChecklistAnswer FunctionCheck { get; private set; }
     public bool HasAngle { get; private set; }
     public CertificateResult? FinalResult { get; private set; }
@@ -304,7 +315,7 @@ public sealed class InspectionCertificate
     }
 
     /// <summary>Sends a template certificate to the technical manager, recording who prepared it.</summary>
-    public void SubmitForm(string preparedByName, string? preparedByQualifications)
+    public void SubmitForm(string preparedByName, string? preparedByQualifications, HandSignature? signature = null)
     {
         EnsureTemplateForm();
         EnsureEditable();
@@ -315,6 +326,8 @@ public sealed class InspectionCertificate
         if (string.IsNullOrWhiteSpace(preparedByQualifications)) texts.Remove("preparedByQualifications");
         else texts["preparedByQualifications"] = preparedByQualifications.Trim();
         TextsJson = JsonSerializer.Serialize(texts);
+        InspectorSignatureStrokesJson = signature?.StrokesJson;
+        InspectorSignatureImageHash = signature?.ImageHash;
         SubmittedAt = DateTimeOffset.UtcNow;
         ReviewedAt = null;
         ReviewerId = null;
@@ -326,18 +339,17 @@ public sealed class InspectionCertificate
 
     /// <summary>Approves a submitted template certificate. The QR code is added later, so <paramref name="qrData"/> may stay empty.</summary>
     public void ApproveForm(
-        Guid reviewerId, string reviewerName, string certificateNumber, string verificationCode, string? qrData = null, string? signatureStrokesJson = null)
+        Guid reviewerId, string reviewerName, string certificateNumber, string verificationCode, string? qrData = null, string? signatureStrokesJson = null,
+        string? signatureImageHash = null)
     {
         EnsureTemplateForm();
         EnsureSubmitted();
         if (reviewerId == Guid.Empty) throw new ArgumentException("Reviewer is required.", nameof(reviewerId));
         if (string.IsNullOrWhiteSpace(certificateNumber) || string.IsNullOrWhiteSpace(verificationCode))
             throw new ArgumentException("Certificate number and verification code are required.");
-        if (!string.IsNullOrWhiteSpace(signatureStrokesJson))
-        {
-            ValidateSignature(signatureStrokesJson);
-            SignatureStrokesJson = signatureStrokesJson;
-        }
+        if (!string.IsNullOrWhiteSpace(signatureStrokesJson)) ValidateSignature(signatureStrokesJson);
+        SignatureStrokesJson = string.IsNullOrWhiteSpace(signatureStrokesJson) ? "[]" : signatureStrokesJson;
+        ReviewerSignatureImageHash = string.IsNullOrWhiteSpace(signatureImageHash) ? null : signatureImageHash;
 
         CertificateNumber = certificateNumber.Trim();
         VerificationCode = verificationCode.Trim();
