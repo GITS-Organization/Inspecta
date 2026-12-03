@@ -1,29 +1,55 @@
 {
   "key": "wheel_loader_bucket",
-  "version": 2,
-  "name": "Wheel Loader With Bucket",
+  "version": 3,
+  "name": "Wheel Loader With Bucket and Backhoe Loader",
   "fields": [
     {
-      "key": "description",
-      "label": "Description",
-      "prefill": "name"
+      "key": "manufacturer",
+      "label": "Manufacturer",
+      "prefill": "manufacturer"
     },
     {
-      "key": "swl",
-      "label": "SWL",
-      "prefill": "capacity"
-    },
-    {
-      "key": "quantity",
-      "label": "Qty.",
-      "prefill": "quantity"
+      "key": "modelYear",
+      "label": "Model/ year of manufacturing",
+      "prefill": "model"
     },
     {
       "key": "serialNumber",
-      "label": "Serial Number",
+      "label": "Serial number / Chassis number",
       "prefill": "serialNumber"
+    },
+    {
+      "key": "visualExamination",
+      "label": "Visual Examination"
+    },
+    {
+      "key": "loadTest",
+      "label": "Load Test"
+    },
+    {
+      "key": "bucketVolume",
+      "label": "Bucket Volume"
+    },
+    {
+      "key": "ndt",
+      "label": "NDT"
     }
   ],
+  "layout": [
+    [
+      "inspectedItem",
+      "manufacturer",
+      "modelYear",
+      "serialNumber"
+    ],
+    [
+      "visualExamination",
+      "loadTest",
+      "bucketVolume",
+      "ndt"
+    ]
+  ],
+  "checklistLeft": 4,
   "checklist": [
     {
       "key": "tires_and_wheels",
@@ -70,6 +96,46 @@
         {
           "key": "parking_brake",
           "label": "PARKING BRAKE"
+        }
+      ]
+    },
+    {
+      "key": "bucket",
+      "title": "BUCKET",
+      "items": [
+        {
+          "key": "surface",
+          "label": "SURFACE"
+        },
+        {
+          "key": "straightness_of_blade_shank",
+          "label": "STRAIGHTNESS OF BLADE & SHANK"
+        },
+        {
+          "key": "bucket_angle",
+          "label": "BUCKET ANGLE"
+        },
+        {
+          "key": "bucket_blade_shank",
+          "label": "BUCKET BLADE/SHANK"
+        },
+        {
+          "key": "bucket_hooks",
+          "label": "BUCKET HOOKS"
+        }
+      ]
+    },
+    {
+      "key": "controls",
+      "title": "CONTROLS",
+      "items": [
+        {
+          "key": "connections",
+          "label": "CONNECTIONS"
+        },
+        {
+          "key": "functions",
+          "label": "FUNCTIONS"
         }
       ]
     },
@@ -132,32 +198,6 @@
       ]
     },
     {
-      "key": "bucket",
-      "title": "Bucket",
-      "items": [
-        {
-          "key": "surface",
-          "label": "SURFACE"
-        },
-        {
-          "key": "straightness_of_blade_shank",
-          "label": "STRAIGHTNESS OF BLADE & SHANK"
-        },
-        {
-          "key": "bucket_angle",
-          "label": "Bucket ANGLE"
-        },
-        {
-          "key": "bucket_blade_shank",
-          "label": "Bucket BLADE/SHANK"
-        },
-        {
-          "key": "bucket_hooks",
-          "label": "Bucket HOOKS"
-        }
-      ]
-    },
-    {
       "key": "markings",
       "title": "MARKINGS",
       "items": [
@@ -180,20 +220,6 @@
         {
           "key": "control_functions",
           "label": "CONTROL FUNCTIONS"
-        }
-      ]
-    },
-    {
-      "key": "controls",
-      "title": "CONTROLS",
-      "items": [
-        {
-          "key": "connections",
-          "label": "CONNECTIONS"
-        },
-        {
-          "key": "functions",
-          "label": "FUNCTIONS"
         }
       ]
     }

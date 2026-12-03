@@ -2,36 +2,108 @@ using Inspecta.Application.Certificates;
 
 namespace Inspecta.Domain.Tests;
 
-/// <summary>The certificate templates and the machine-to-template mapping taken from the 60 source forms.</summary>
+/// <summary>The certificate templates and the machine-to-template mapping taken from Integrity's forms of 2026-12.</summary>
 public sealed class CertificateCatalogTests
 {
     [Fact]
-    public void ThereAreFifteenTemplatesAndFiftyEightKnownMachines()
+    public void ThereAreTwentySixTemplatesAndSixtyThreeKnownMachines()
     {
-        Assert.Equal(15, CertificateTemplateCatalog.Templates.Count);
-        Assert.Equal(58, CertificateTemplateCatalog.Items.Count);
-        Assert.Equal(14, CertificateTemplateCatalog.Templates.Count(template => template.Checklist.Count > 0));
+        Assert.Equal(26, CertificateTemplateCatalog.Templates.Count);
+        Assert.Equal(63, CertificateTemplateCatalog.Items.Count);
         Assert.Empty(CertificateTemplateCatalog.Basic.Checklist);
     }
 
     [Theory]
+    [InlineData("conveyor_belt", 4)]
+    [InlineData("diesel_generator", 2)]
+    [InlineData("elevator", 5)]
+    [InlineData("forklift", 6)]
+    [InlineData("reach_stacker", 6)]
+    [InlineData("manlift", 9)]
+    [InlineData("girder_crane", 5)]
+    [InlineData("hoist_crane", 4)]
+    [InlineData("rtg", 6)]
+    [InlineData("sts", 6)]
+    [InlineData("side_boom_crane", 8)]
+    [InlineData("telescopic_crane", 11)]
+    [InlineData("lattice_boom_crane", 8)]
+    [InlineData("tower_crane", 8)]
+    [InlineData("wheel_excavator", 7)]
+    [InlineData("crawler_excavator", 6)]
+    [InlineData("wheel_loader_bucket", 6)]
+    [InlineData("wheel_loader_fork", 5)]
+    [InlineData("dump_truck", 4)]
+    [InlineData("trailer_truck", 4)]
+    [InlineData("basic", 0)]
+    [InlineData("gear", 0)]
+    [InlineData("working_rate", 0)]
+    [InlineData("vibrator_compactor", 0)]
+    [InlineData("grader", 0)]
+    [InlineData("concrete_mixer", 0)]
+    public void EveryTemplateHasTheSectionsOfItsForm(string key, int sections) =>
+        Assert.Equal(sections, CertificateTemplateCatalog.Find(key)!.Checklist.Count);
+
+    [Theory]
+    [InlineData("sts", 74)]
+    [InlineData("rtg", 73)]
+    [InlineData("girder_crane", 70)]
+    [InlineData("hoist_crane", 53)]
+    [InlineData("elevator", 43)]
+    [InlineData("wheel_loader_fork", 29)]
+    [InlineData("forklift", 35)]
+    [InlineData("reach_stacker", 26)]
+    [InlineData("manlift", 29)]
+    [InlineData("crawler_excavator", 26)]
+    [InlineData("dump_truck", 15)]
+    [InlineData("trailer_truck", 16)]
+    [InlineData("wheel_loader_bucket", 34)]
+    public void TheChecklistsHaveTheRowsOfTheForms(string key, int rows) =>
+        Assert.Equal(rows, CertificateTemplateCatalog.Find(key)!.ChecklistPaths.Count());
+
+    [Fact]
+    public void RowKeysSavedBeforeTheNewFormsStillExist()
+    {
+        var manlift = CertificateTemplateCatalog.Find("manlift")!.ChecklistPaths.ToArray();
+        Assert.Contains("superstructure.man_lift_control_valves", manlift);
+        Assert.Contains("tires_and_wheels.sidewalls_cracks", manlift);
+        var girder = CertificateTemplateCatalog.Find("girder_crane")!.ChecklistPaths;
+        Assert.Contains(girder, path => path.EndsWith(".collector_post", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("Forklift Truck", "forklift")]
-    [InlineData("Forklift", "forklift")]
     [InlineData("  forklift   TRUCK ", "forklift")]
+    [InlineData("VNA forklift Lifter", "forklift")]
+    [InlineData("Reach Stacker", "reach_stacker")]
     [InlineData("Gantry Crane", "girder_crane")]
-    [InlineData("Jib Crane", "girder_crane")]
     [InlineData("Over head crane", "girder_crane")]
+    [InlineData("Jib Crane", "hoist_crane")]
+    [InlineData("Electric Hoist (Monorail)", "hoist_crane")]
     [InlineData("Tower Crane", "tower_crane")]
+    [InlineData("Telescopic Mobile Crane", "telescopic_crane")]
     [InlineData("Manlift", "manlift")]
-    [InlineData("Scissor Lift", "basic")]
-    [InlineData("Chain Block", "basic")]
-    [InlineData("Man Basket", "basic")]
+    [InlineData("Scissor Lift", "manlift")]
+    [InlineData("Chain Block", "gear")]
+    [InlineData("Man Basket", "gear")]
+    [InlineData("Lever Hoist", "gear")]
+    [InlineData("Dee Shackle Screw Pin", "gear")]
     [InlineData("Conveyor Belt System", "conveyor_belt")]
     [InlineData("Diesel Generator", "diesel_generator")]
     [InlineData("Elevator", "elevator")]
     [InlineData("RTG", "rtg")]
-    [InlineData("Piling Drilling machine", "basic")]
+    [InlineData("STS", "sts")]
+    [InlineData("Piling Drilling machine", "working_rate")]
+    [InlineData("Terminal Tractor", "working_rate")]
+    [InlineData("Vibratory Compactor", "vibrator_compactor")]
+    [InlineData("Grader", "grader")]
+    [InlineData("Vehicle", "concrete_mixer")]
+    [InlineData("Concrete Mixer Truck", "concrete_mixer")]
+    [InlineData("Dump Truck", "dump_truck")]
+    [InlineData("Trailer Truck", "trailer_truck")]
+    [InlineData("Crawler Excavator", "crawler_excavator")]
+    [InlineData("Backhoe Loader", "wheel_loader_bucket")]
     [InlineData("Wheel Loader With Fork Arm", "wheel_loader_fork")]
+    [InlineData("Air Compressor", "basic")]
     [InlineData("Some unknown machine", "basic")]
     public void ANameIsMappedToItsTemplate(string name, string expected) =>
         Assert.Equal(expected, CertificateTemplateCatalog.Resolve(name).Template.Key);
@@ -61,25 +133,41 @@ public sealed class CertificateCatalogTests
     }
 
     [Fact]
-    public void SomeMachinesHaveTwoStandardsAndSomeNone()
+    public void TheStandardsAreThoseOfTheForms()
     {
         string[] Standards(string name) => CertificateTemplateCatalog.Resolve(name).Item!.Standards.ToArray();
 
-        Assert.Equal(2, Standards("Forklift Truck").Length);
-        Assert.Equal(2, Standards("Rubber Tired Gantry Crane (RTG)").Length);
-        Assert.Equal(2, Standards("Terminal tractor").Length);
+        Assert.Equal(["BS EN ISO 3691-1:2015+A1:2020", "BS ISO 5057:2022"], Standards("Forklift Truck"));
+        Assert.Equal(["BS 7121-2-5:2012"], Standards("Tower Crane"));
+        Assert.Equal(["ISO 3691-1:2011"], Standards("Terminal tractor"));
+        Assert.Equal(["EN 12642:2016"], Standards("Trailer Truck"));
+        Assert.Equal(["BS 7121-2-9:2013"], Standards("STS"));
+        Assert.Equal(["BS EN 280-1:2022", "BS ISO 18893:2024"], Standards("Scissor Lift"));
+        Assert.Equal(["BS EN 474-1:2022", "BS EN 474-13:2022"], Standards("Vibrator Compactor"));
         Assert.Empty(Standards("Container"));
-        Assert.Empty(Standards("Trailer Truck"));
         Assert.Equal(["BS EN 13157:2004 +A1:2009"], Standards("Snatch Block"));
     }
 
     [Fact]
-    public void TheSameFormSharedByGantryJibAndOverheadHasOneChecklist()
+    public void TheHookIsSplitByGradeAndTheOldNameIsGradeFour()
     {
-        var gantry = CertificateTemplateCatalog.Resolve("Gantry Crane").Template;
+        var old = CertificateTemplateCatalog.Resolve("Hook With Safety Latch").Item!;
+        var eight = CertificateTemplateCatalog.Resolve("Hook With Safety Latch grade 8").Item!;
 
-        Assert.Same(gantry, CertificateTemplateCatalog.Resolve("Jib Crane").Template);
-        Assert.Same(gantry, CertificateTemplateCatalog.Resolve("Overhead Crane").Template);
+        Assert.Equal("Hook With Safety Latch grade 4", old.Name);
+        Assert.Equal("Hook With Safety Latch", old.PrintedName);
+        Assert.True(old.Gear);
+        Assert.Equal(["BS EN 1677-2:2001 +A1:2008"], eight.Standards);
+        Assert.Equal("Hook With Safety Latch; Grade: 8", eight.Description);
+    }
+
+    [Fact]
+    public void EveryMachineOfTheGearFormsUsesTheGearTemplate()
+    {
+        var gear = CertificateTemplateCatalog.Items.Where(item => item.Template == "gear").ToArray();
+
+        Assert.Equal(27, gear.Length);
+        Assert.All(CertificateTemplateCatalog.Items.Where(item => item.Gear), item => Assert.Equal("gear", item.Template));
     }
 
     [Fact]
@@ -92,6 +180,20 @@ public sealed class CertificateCatalogTests
             var paths = template.ChecklistPaths.ToArray();
             Assert.Equal(paths.Length, paths.Distinct().Count());
             Assert.All(template.Checklist, section => Assert.NotEmpty(section.Items));
+            Assert.InRange(template.ChecklistLeft ?? 0, 0, template.Checklist.Count);
+        }
+    }
+
+    [Fact]
+    public void EveryItemTableShowsTheInspectedItemAndEachFieldOnce()
+    {
+        foreach (var template in CertificateTemplateCatalog.Templates)
+        {
+            var laidOut = template.Layout.SelectMany(column => column).ToArray();
+            var expected = template.Fields.Select(field => field.Key).Append("inspectedItem").Distinct().Order().ToArray();
+            Assert.Equal(expected, laidOut.Order().ToArray());
+            // Every template can be divided into several certificates, so each one has the serial numbers.
+            Assert.Contains("serialNumber", laidOut);
         }
     }
 
@@ -99,15 +201,16 @@ public sealed class CertificateCatalogTests
     public void TheTechnicalFieldsFollowTheSourceForms()
     {
         string[] Keys(string name) => CertificateTemplateCatalog.Resolve(name).Template.Fields.Select(field => field.Key).ToArray();
+        TemplateField Field(string name, string key) => CertificateTemplateCatalog.Resolve(name).Template.Fields.Single(field => field.Key == key);
 
-        // The forms that start with Description have exactly four boxes; Manufacturer is printed only where the form has it.
-        foreach (var name in new[] { "Chain Block", "Air Compressor", "Conveyor Belt System", "Diesel Generator", "Elevator",
-                     "Rubber Tired Gantry Crane (RTG)", "Side Boom Crane", "Wheel Excavator", "Wheel Loader With Bucket", "Wheel Loader With Fork Arm" })
-            Assert.Equal(["description", "swl", "quantity", "serialNumber"], Keys(name));
-        Assert.Equal(["manufacturer", "swl", "modelYear", "serialNumber"], Keys("Forklift").Take(4));
-        Assert.Contains("spanLength", Keys("Jib Crane"));
-        Assert.Contains("boomLength", Keys("Tower Crane"));
-        Assert.Contains("maxPlatformHeight", Keys("Manlift"));
-        Assert.Contains("ndt", Keys("Forklift"));
+        Assert.Equal(["manufacturer", "quantity", "swl", "serialNumber", "description"], Keys("Eye Bolt"));
+        Assert.Equal(["description", "swl", "quantity", "serialNumber"], Keys("Air Compressor"));
+        Assert.DoesNotContain("swl", Keys("Dump Truck"));
+        Assert.Contains("inspectedItem", Keys("Vehicle"));
+        Assert.Equal("m", Field("Tower Crane", "boomLength").Unit);
+        Assert.Equal("Tower Height:", Field("Tower Crane", "towerHeight").Label);
+        Assert.Equal("Function Test Accept", Field("Elevator", "lockingDevices").Default);
+        Assert.Equal(["allowableDeflection", "actualDeflection"], Field("Gantry Crane", "allowableActualDeflection").From);
+        Assert.Equal("Truck trailer Identification", Field("Trailer Truck", "serialNumber").Label);
     }
 }

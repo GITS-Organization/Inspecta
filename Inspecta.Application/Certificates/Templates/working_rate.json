@@ -1,0 +1,53 @@
+{
+  "key": "working_rate",
+  "version": 1,
+  "name": "Piling Drilling Machine and Terminal Tractor",
+  "fields": [
+    {
+      "key": "manufacturer",
+      "label": "Manufacturer",
+      "prefill": "manufacturer"
+    },
+    {
+      "key": "modelYear",
+      "label": "Model/ year of manufacturing",
+      "prefill": "model"
+    },
+    {
+      "key": "serialNumber",
+      "label": "Serial number / Chassis number",
+      "prefill": "serialNumber"
+    },
+    {
+      "key": "visualExamination",
+      "label": "Visual Examination"
+    },
+    {
+      "key": "functionCheck",
+      "label": "Function Check"
+    },
+    {
+      "key": "maxWorkingRate",
+      "label": "MAX. working rate"
+    },
+    {
+      "key": "ndt",
+      "label": "NDT"
+    }
+  ],
+  "layout": [
+    [
+      "inspectedItem",
+      "manufacturer",
+      "modelYear",
+      "serialNumber"
+    ],
+    [
+      "visualExamination",
+      "functionCheck",
+      "maxWorkingRate",
+      "ndt"
+    ]
+  ],
+  "checklist": []
+}

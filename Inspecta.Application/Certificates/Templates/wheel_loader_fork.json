@@ -1,29 +1,55 @@
 {
   "key": "wheel_loader_fork",
-  "version": 2,
+  "version": 3,
   "name": "Wheel Loader With Fork Arm",
   "fields": [
     {
-      "key": "description",
-      "label": "Description",
-      "prefill": "name"
+      "key": "manufacturer",
+      "label": "Manufacturer",
+      "prefill": "manufacturer"
     },
     {
-      "key": "swl",
-      "label": "SWL",
-      "prefill": "capacity"
-    },
-    {
-      "key": "quantity",
-      "label": "Qty.",
-      "prefill": "quantity"
+      "key": "modelYear",
+      "label": "Model/ year of manufacturing",
+      "prefill": "model"
     },
     {
       "key": "serialNumber",
-      "label": "Serial Number",
+      "label": "Serial number / Chassis number",
       "prefill": "serialNumber"
+    },
+    {
+      "key": "visualExamination",
+      "label": "Visual Examination"
+    },
+    {
+      "key": "loadTest",
+      "label": "Load Test"
+    },
+    {
+      "key": "bucketVolume",
+      "label": "Bucket Volume"
+    },
+    {
+      "key": "ndt",
+      "label": "NDT"
     }
   ],
+  "layout": [
+    [
+      "inspectedItem",
+      "manufacturer",
+      "modelYear",
+      "serialNumber"
+    ],
+    [
+      "visualExamination",
+      "loadTest",
+      "bucketVolume",
+      "ndt"
+    ]
+  ],
+  "checklistLeft": 3,
   "checklist": [
     {
       "key": "tires_and_wheels",
@@ -128,32 +154,6 @@
         {
           "key": "steering_linkages",
           "label": "STEERING LINKAGES"
-        }
-      ]
-    },
-    {
-      "key": "fork_arms",
-      "title": "FORK ARMS",
-      "items": [
-        {
-          "key": "surface",
-          "label": "SURFACE"
-        },
-        {
-          "key": "straightness_of_blade_shank",
-          "label": "STRAIGHTNESS OF BLADE & SHANK"
-        },
-        {
-          "key": "fork_angle",
-          "label": "FORK ANGLE"
-        },
-        {
-          "key": "fork_blade_shank",
-          "label": "FORK BLADE/SHANK"
-        },
-        {
-          "key": "fork_hooks",
-          "label": "FORK HOOKS"
         }
       ]
     },

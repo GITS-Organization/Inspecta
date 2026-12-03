@@ -1,12 +1,17 @@
 {
   "key": "manlift",
-  "version": 1,
-  "name": "Manlift",
+  "version": 2,
+  "name": "Manlift and Scissor Lift",
   "fields": [
     {
-      "key": "manufacturer",
-      "label": "Manufacturer",
-      "prefill": "manufacturer"
+      "key": "modelYear",
+      "label": "Model/ year of manufacturing",
+      "prefill": "model"
+    },
+    {
+      "key": "serialNumber",
+      "label": "Serial number / Chassis number",
+      "prefill": "serialNumber"
     },
     {
       "key": "swl",
@@ -14,28 +19,38 @@
       "prefill": "capacity"
     },
     {
-      "key": "modelYear",
-      "label": "Model/Manufacturing year",
-      "prefill": "model"
+      "key": "manufacturer",
+      "label": "Manufacturer",
+      "prefill": "manufacturer"
     },
     {
-      "key": "serialNumber",
-      "label": "Serial Number",
-      "prefill": "serialNumber"
-    },
-    {
-      "key": "ndt",
-      "label": "NDT (method/result)"
+      "key": "visualExamination",
+      "label": "Visual Examination"
     },
     {
       "key": "loadTest",
-      "label": "Load test"
+      "label": "Load test:"
     },
     {
       "key": "maxPlatformHeight",
-      "label": "Max. Platform Height"
+      "label": "Max. Platform Height:"
     }
   ],
+  "layout": [
+    [
+      "inspectedItem",
+      "modelYear",
+      "serialNumber",
+      "swl"
+    ],
+    [
+      "manufacturer",
+      "visualExamination",
+      "loadTest",
+      "maxPlatformHeight"
+    ]
+  ],
+  "checklistLeft": 4,
   "checklist": [
     {
       "key": "tires_and_wheels",
@@ -101,11 +116,11 @@
         },
         {
           "key": "loadrange_charts",
-          "label": "LOADRANGE CHARTS"
+          "label": "LOAD RANGE CHARTS"
         },
         {
           "key": "man_lift_control_valves",
-          "label": "MAN, LIFT CONTROL VALVES"
+          "label": "MAIN, LIFT CONTROL VALVES"
         },
         {
           "key": "counterweight_mounting",

@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "items": [
     {
       "name": "Air Compressor",
@@ -11,12 +11,21 @@
       "kind": "non_lifting"
     },
     {
+      "name": "Backhoe Loader",
+      "aliases": [],
+      "standards": [
+        "BS EN 474-4:2022"
+      ],
+      "template": "wheel_loader_bucket",
+      "kind": "non_lifting"
+    },
+    {
       "name": "Bow Shackle Bolt and Nut Pin",
       "aliases": [],
       "standards": [
         "BS EN 13889:2003 +A1:2008"
       ],
-      "template": "basic",
+      "template": "gear",
       "kind": "gear"
     },
     {
@@ -25,7 +34,7 @@
       "standards": [
         "BS EN 13889:2003 +A1:2008"
       ],
-      "template": "basic",
+      "template": "gear",
       "kind": "gear"
     },
     {
@@ -34,44 +43,54 @@
       "standards": [
         "BS EN 13157:2004 +A1:2009"
       ],
-      "template": "basic",
+      "template": "gear",
       "kind": "equipment"
     },
     {
       "name": "Chain Sling grade 4",
       "aliases": [],
       "standards": [
-        "BS EN 818-5+A1:2008"
+        "BS EN 818-5:1999+A1:2008"
       ],
-      "template": "basic",
-      "kind": "gear"
+      "template": "gear",
+      "kind": "gear",
+      "printedName": "Chain Sling",
+      "description": "Chain Sling Grade 4"
     },
     {
       "name": "Chain Sling grade 8",
       "aliases": [],
       "standards": [
-        "BS EN 818-4+A1:2008"
+        "BS EN 818-4:1999+A1:2008"
       ],
-      "template": "basic",
-      "kind": "gear"
+      "template": "gear",
+      "kind": "gear",
+      "printedName": "Chain Sling",
+      "description": "Chain Sling Grade 8"
     },
     {
       "name": "Clamp Horizontal plate clamp",
-      "aliases": [],
-      "standards": [
-        "BS EN 13155:2020"
+      "aliases": [
+        "Horizontal Plate Clamp"
       ],
-      "template": "basic",
-      "kind": "gear"
+      "standards": [
+        "BS EN 13155:2020+A1:2025"
+      ],
+      "template": "gear",
+      "kind": "gear",
+      "printedName": "Horizontal Plate Clamp"
     },
     {
       "name": "Clamp Vertical plate clamp",
-      "aliases": [],
-      "standards": [
-        "BS EN 13155:2020"
+      "aliases": [
+        "Vertical Plate Clamp"
       ],
-      "template": "basic",
-      "kind": "gear"
+      "standards": [
+        "BS EN 13155:2020+A1:2025"
+      ],
+      "template": "gear",
+      "kind": "gear",
+      "printedName": "Vertical Plate Clamp"
     },
     {
       "name": "Container",
@@ -95,8 +114,9 @@
       "standards": [
         "BS EN 474-5:2022"
       ],
-      "template": "basic",
-      "kind": "non_lifting"
+      "template": "crawler_excavator",
+      "kind": "non_lifting",
+      "printedName": "Crawler Excavator"
     },
     {
       "name": "Crusher",
@@ -108,6 +128,24 @@
       "kind": "non_lifting"
     },
     {
+      "name": "Dee Shackle Bolt and Nut Pin",
+      "aliases": [],
+      "standards": [
+        "BS EN 13889:2003 +A1:2008"
+      ],
+      "template": "gear",
+      "kind": "gear"
+    },
+    {
+      "name": "Dee Shackle Screw Pin",
+      "aliases": [],
+      "standards": [
+        "BS EN 13889:2003 +A1:2008"
+      ],
+      "template": "gear",
+      "kind": "gear"
+    },
+    {
       "name": "Diesel Generator",
       "aliases": [],
       "standards": [
@@ -117,19 +155,29 @@
       "kind": "non_lifting"
     },
     {
+      "name": "Dump Truck",
+      "aliases": [],
+      "standards": [
+        "BS EN 474-6:2022"
+      ],
+      "template": "dump_truck",
+      "kind": "non_lifting"
+    },
+    {
       "name": "Electric Hoist (Monorail)",
       "aliases": [],
       "standards": [
-        "BS EN 7121-2-7:2012 +A1:2015"
+        "BS 7121-2-7:2012+A2:2022",
+        "BS EN 14492-2:2019"
       ],
-      "template": "basic",
+      "template": "hoist_crane",
       "kind": "equipment"
     },
     {
       "name": "Elevator",
       "aliases": [],
       "standards": [
-        "ASME A17.2:2001"
+        "ASME A17.2-2023"
       ],
       "template": "elevator",
       "kind": "equipment"
@@ -140,26 +188,31 @@
       "standards": [
         "BS EN ISO 3266:2010 +A1:2015"
       ],
-      "template": "basic",
+      "template": "gear",
       "kind": "gear"
     },
     {
       "name": "Fall Arrestor",
-      "aliases": [],
-      "standards": [
-        "BS EN 360:2002"
+      "aliases": [
+        "Fall Arrester"
       ],
-      "template": "basic",
-      "kind": "gear"
+      "standards": [
+        "BS EN 365:2004",
+        "BS EN 360:2023"
+      ],
+      "template": "gear",
+      "kind": "gear",
+      "printedName": "Fall Arrester"
     },
     {
       "name": "Flat woven webbing sling",
       "aliases": [],
       "standards": [
-        "BS EN 1492-1 +A1:2008"
+        "BS EN 1492-1:2000+A1:2008"
       ],
-      "template": "basic",
-      "kind": "gear"
+      "template": "gear",
+      "kind": "gear",
+      "printedName": "Flat Woven Webbing Sling"
     },
     {
       "name": "Forklift Truck",
@@ -167,8 +220,8 @@
         "Forklift"
       ],
       "standards": [
-        "BS EN ISO 3691-1:2011",
-        "BS ISO 2330:2002"
+        "BS EN ISO 3691-1:2015+A1:2020",
+        "BS ISO 5057:2022"
       ],
       "template": "forklift",
       "kind": "equipment"
@@ -177,16 +230,17 @@
       "name": "Full Body Safety Harness",
       "aliases": [],
       "standards": [
+        "BS EN 365:2004",
         "BS EN 361:2002"
       ],
-      "template": "basic",
+      "template": "gear",
       "kind": "gear"
     },
     {
       "name": "Gantry Crane",
       "aliases": [],
       "standards": [
-        "BS 7121-2-7:2012"
+        "BS 7121-2-7:2012+A2:2022"
       ],
       "template": "girder_crane",
       "kind": "equipment"
@@ -197,7 +251,7 @@
       "standards": [
         "BS EN 474-8:2022"
       ],
-      "template": "basic",
+      "template": "grader",
       "kind": "non_lifting"
     },
     {
@@ -206,17 +260,31 @@
       "standards": [
         "BS EN ISO 3691-5:2015 +A1:2020"
       ],
-      "template": "basic",
+      "template": "gear",
       "kind": "equipment"
     },
     {
-      "name": "Hook With Safety Latch",
-      "aliases": [],
+      "name": "Hook With Safety Latch grade 4",
+      "aliases": [
+        "Hook With Safety Latch"
+      ],
       "standards": [
         "BS EN 1677-5:2001 +A1:2008"
       ],
-      "template": "basic",
-      "kind": "gear"
+      "template": "gear",
+      "kind": "gear",
+      "printedName": "Hook With Safety Latch"
+    },
+    {
+      "name": "Hook With Safety Latch grade 8",
+      "aliases": [],
+      "standards": [
+        "BS EN 1677-2:2001 +A1:2008"
+      ],
+      "template": "gear",
+      "kind": "gear",
+      "printedName": "Hook With Safety Latch",
+      "description": "Hook With Safety Latch; Grade: 8"
     },
     {
       "name": "Hydraulic Jack",
@@ -224,7 +292,7 @@
       "standards": [
         "BS EN 1494:2000 +A1:2008"
       ],
-      "template": "basic",
+      "template": "gear",
       "kind": "equipment"
     },
     {
@@ -236,16 +304,17 @@
       "standards": [
         "BS EN 13157:2004 +A1:2009"
       ],
-      "template": "basic",
+      "template": "gear",
       "kind": "equipment"
     },
     {
       "name": "Jib Crane",
       "aliases": [],
       "standards": [
+        "BS 7121-2-7:2012+A2:2022",
         "BS EN 14985:2012"
       ],
-      "template": "girder_crane",
+      "template": "hoist_crane",
       "kind": "equipment"
     },
     {
@@ -261,12 +330,15 @@
     },
     {
       "name": "Level Hoist",
-      "aliases": [],
+      "aliases": [
+        "Lever Hoist"
+      ],
       "standards": [
         "BS EN 13157:2004 +A1:2009"
       ],
-      "template": "basic",
-      "kind": "equipment"
+      "template": "gear",
+      "kind": "equipment",
+      "printedName": "Lever Hoist"
     },
     {
       "name": "Light Tower",
@@ -283,14 +355,15 @@
       "standards": [
         "BS EN 14502-1:2010"
       ],
-      "template": "basic",
+      "template": "gear",
       "kind": "equipment"
     },
     {
       "name": "Manlift",
       "aliases": [],
       "standards": [
-        "BS EN 280:2013"
+        "BS EN 280-1:2022",
+        "BS ISO 18893:2024"
       ],
       "template": "manlift",
       "kind": "equipment"
@@ -299,9 +372,9 @@
       "name": "Manual Jack",
       "aliases": [],
       "standards": [
-        "BS EN 14502-1:2010"
+        "BS EN 1494:2000+A1:2008"
       ],
-      "template": "basic",
+      "template": "gear",
       "kind": "equipment"
     },
     {
@@ -310,7 +383,7 @@
         "Over head crane"
       ],
       "standards": [
-        "BS EN 7121-2-7:2012 +A1:2015"
+        "BS 7121-2-7:2012+A2:2022"
       ],
       "template": "girder_crane",
       "kind": "equipment"
@@ -330,36 +403,37 @@
         "Piling Drilling machine"
       ],
       "standards": [
-        "ISO 18758-2:2018"
+        "EN 16228-1:2014+A1:2021"
       ],
-      "template": "basic",
-      "kind": "non_lifting"
+      "template": "working_rate",
+      "kind": "non_lifting",
+      "printedName": "Piling Drilling Machine"
     },
     {
       "name": "Pipe Hook",
       "aliases": [],
       "standards": [
-        "BS EN 1677-5+A1:2008"
+        "BS EN 1677-5:2001 +A1:2008"
       ],
-      "template": "basic",
+      "template": "gear",
       "kind": "gear"
     },
     {
       "name": "Reach Stacker",
       "aliases": [],
       "standards": [
-        "BS EN 7121-2-9:2013"
+        "ISO 3691-2:2023"
       ],
-      "template": "basic",
+      "template": "reach_stacker",
       "kind": "equipment"
     },
     {
       "name": "Round Webbing Sling",
       "aliases": [],
       "standards": [
-        "BS EN 1492-2 +A1:2008"
+        "BS EN 1492-2:2000+A1:2008"
       ],
-      "template": "basic",
+      "template": "gear",
       "kind": "gear"
     },
     {
@@ -379,9 +453,10 @@
       "name": "Scissor Lift",
       "aliases": [],
       "standards": [
-        "BS EN 280:2013"
+        "BS EN 280-1:2022",
+        "BS ISO 18893:2024"
       ],
-      "template": "basic",
+      "template": "manlift",
       "kind": "equipment"
     },
     {
@@ -390,17 +465,20 @@
         "Ship to Shore Container crane",
         "STS"
       ],
-      "standards": [],
-      "template": "basic",
+      "standards": [
+        "BS 7121-2-9:2013"
+      ],
+      "template": "sts",
       "kind": "equipment"
     },
     {
       "name": "Shock Absorber",
       "aliases": [],
       "standards": [
+        "BS EN 365:2004",
         "BS EN 355:2002"
       ],
-      "template": "basic",
+      "template": "gear",
       "kind": "gear"
     },
     {
@@ -427,16 +505,16 @@
       "standards": [
         "BS EN 13157:2004 +A1:2009"
       ],
-      "template": "basic",
+      "template": "gear",
       "kind": "gear"
     },
     {
       "name": "Spreader Bar",
       "aliases": [],
       "standards": [
-        "BS EN 13155:2020"
+        "BS EN 13155:2020+A1:2025"
       ],
-      "template": "basic",
+      "template": "gear",
       "kind": "gear"
     },
     {
@@ -445,33 +523,36 @@
       "standards": [
         "BS EN 13414-1:2003 +A2:2008"
       ],
-      "template": "basic",
+      "template": "gear",
       "kind": "gear"
     },
     {
       "name": "Telescopic boom mobile Crane",
-      "aliases": [],
+      "aliases": [
+        "Telescopic Mobile Crane"
+      ],
       "standards": [
         "BS 7121-2-3:2012"
       ],
       "template": "telescopic_crane",
-      "kind": "equipment"
+      "kind": "equipment",
+      "printedName": "Telescopic Mobile Crane"
     },
     {
       "name": "Terminal tractor",
       "aliases": [],
       "standards": [
-        "BS EN 7121-2-4:2012",
         "ISO 3691-1:2011"
       ],
-      "template": "basic",
-      "kind": "non_lifting"
+      "template": "working_rate",
+      "kind": "non_lifting",
+      "printedName": "Terminal Tractor"
     },
     {
       "name": "Tower Crane",
       "aliases": [],
       "standards": [
-        "BS 7121-2-5:2019"
+        "BS 7121-2-5:2012"
       ],
       "template": "tower_crane",
       "kind": "equipment"
@@ -479,38 +560,50 @@
     {
       "name": "Trailer Truck",
       "aliases": [],
-      "standards": [],
-      "template": "basic",
+      "standards": [
+        "EN 12642:2016"
+      ],
+      "template": "trailer_truck",
       "kind": "non_lifting"
     },
     {
       "name": "Vehicle",
-      "aliases": [],
+      "aliases": [
+        "Concrete Mixer Truck",
+        "Concrete Mixer Truck - vehicle"
+      ],
       "standards": [
         "BS EN 474-1:2022"
       ],
-      "template": "basic",
+      "template": "concrete_mixer",
       "kind": "non_lifting"
     },
     {
       "name": "Vibrator Compactor",
       "aliases": [
-        "Vibrator Comapactor"
+        "Vibrator Comapactor",
+        "Vibratory Compactor"
       ],
       "standards": [
-        "BS EN 474-11:2022"
+        "BS EN 474-1:2022",
+        "BS EN 474-13:2022"
       ],
-      "template": "basic",
-      "kind": "non_lifting"
+      "template": "vibrator_compactor",
+      "kind": "non_lifting",
+      "printedName": "Vibratory Compactor"
     },
     {
       "name": "VNA Lifter",
-      "aliases": [],
-      "standards": [
-        "BS ISO 2330:2002"
+      "aliases": [
+        "VNA forklift Lifter"
       ],
-      "template": "basic",
-      "kind": "equipment"
+      "standards": [
+        "BS EN ISO 3691-3:2016+A1:2023",
+        "BS ISO 5057:2022"
+      ],
+      "template": "forklift",
+      "kind": "equipment",
+      "printedName": "VNA forklift Lifter"
     },
     {
       "name": "Wheel Excavator",
@@ -525,7 +618,7 @@
       "name": "Wheel Loader With Bucket",
       "aliases": [],
       "standards": [
-        "BS EN 7121-2-4:2012"
+        "BS EN 474-3:2022"
       ],
       "template": "wheel_loader_bucket",
       "kind": "non_lifting"
@@ -534,7 +627,7 @@
       "name": "Wheel Loader With Fork Arm",
       "aliases": [],
       "standards": [
-        "BS EN 7121-2-4:2012"
+        "BS EN 474-3:2022"
       ],
       "template": "wheel_loader_fork",
       "kind": "non_lifting"

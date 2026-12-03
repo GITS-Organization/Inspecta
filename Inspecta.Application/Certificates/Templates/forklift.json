@@ -1,6 +1,6 @@
 {
   "key": "forklift",
-  "version": 1,
+  "version": 2,
   "name": "Forklift Truck",
   "fields": [
     {
@@ -9,37 +9,58 @@
       "prefill": "manufacturer"
     },
     {
+      "key": "modelYear",
+      "label": "Model/ year of manufacturing",
+      "prefill": "model"
+    },
+    {
+      "key": "serialNumber",
+      "label": "Serial number / Chassis number",
+      "prefill": "serialNumber"
+    },
+    {
       "key": "swl",
       "label": "SWL",
       "prefill": "capacity"
     },
     {
-      "key": "modelYear",
-      "label": "Model/Manufacturing year",
-      "prefill": "model"
-    },
-    {
-      "key": "serialNumber",
-      "label": "Serial Number",
-      "prefill": "serialNumber"
-    },
-    {
-      "key": "ndt",
-      "label": "NDT (method/result)"
+      "key": "functionCheck",
+      "label": "Function Check"
     },
     {
       "key": "loadTest",
-      "label": "Load test"
+      "label": "Load test:"
+    },
+    {
+      "key": "boomLengthIfTelescopic",
+      "label": "Boom Length if telescopic"
     },
     {
       "key": "verticalDisplacementDueToLoadSuspended",
       "label": "Vertical Displacement Due to Load Suspended"
     },
     {
-      "key": "boomLengthIfTelescopic",
-      "label": "Boom Length if telescopic"
+      "key": "ndt",
+      "label": "NDT (method/result):"
     }
   ],
+  "layout": [
+    [
+      "inspectedItem",
+      "manufacturer",
+      "modelYear",
+      "serialNumber",
+      "swl"
+    ],
+    [
+      "functionCheck",
+      "loadTest",
+      "boomLengthIfTelescopic",
+      "verticalDisplacementDueToLoadSuspended",
+      "ndt"
+    ]
+  ],
+  "checklistLeft": 3,
   "checklist": [
     {
       "key": "tires_and_wheels",

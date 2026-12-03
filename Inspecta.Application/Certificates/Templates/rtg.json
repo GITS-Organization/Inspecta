@@ -1,12 +1,22 @@
 {
   "key": "rtg",
-  "version": 2,
+  "version": 3,
   "name": "Rubber Tired Gantry Crane (RTG)",
   "fields": [
     {
-      "key": "description",
-      "label": "Description",
-      "prefill": "name"
+      "key": "manufacturer",
+      "label": "Manufacturer",
+      "prefill": "manufacturer"
+    },
+    {
+      "key": "modelYear",
+      "label": "Model/ year of manufacturing",
+      "prefill": "model"
+    },
+    {
+      "key": "serialNumber",
+      "label": "Serial number / Chassis number",
+      "prefill": "serialNumber"
     },
     {
       "key": "swl",
@@ -14,16 +24,43 @@
       "prefill": "capacity"
     },
     {
-      "key": "quantity",
-      "label": "Qty.",
-      "prefill": "quantity"
+      "key": "visualExamination",
+      "label": "Visual Examination:"
     },
     {
-      "key": "serialNumber",
-      "label": "Serial Number",
-      "prefill": "serialNumber"
+      "key": "functionTest",
+      "label": "Function test:"
+    },
+    {
+      "key": "lastLoadTestDate",
+      "label": "Last load test date:"
+    },
+    {
+      "key": "staticLoadTest",
+      "label": "Static Load test:"
+    },
+    {
+      "key": "dynamicLoadTest",
+      "label": "Dynamic Load test:"
     }
   ],
+  "layout": [
+    [
+      "inspectedItem",
+      "manufacturer",
+      "modelYear",
+      "serialNumber",
+      "swl"
+    ],
+    [
+      "visualExamination",
+      "functionTest",
+      "lastLoadTestDate",
+      "staticLoadTest",
+      "dynamicLoadTest"
+    ]
+  ],
+  "checklistLeft": 3,
   "checklist": [
     {
       "key": "bridge_and_gantry",
@@ -195,10 +232,6 @@
       "key": "trolley",
       "title": "TROLLEY",
       "items": [
-        {
-          "key": "collector_post",
-          "label": "COLLECTOR POST"
-        },
         {
           "key": "bolted_connections",
           "label": "BOLTED CONNECTIONS"

@@ -1,12 +1,22 @@
 {
   "key": "elevator",
-  "version": 2,
+  "version": 3,
   "name": "Elevator",
   "fields": [
     {
-      "key": "description",
-      "label": "Description",
-      "prefill": "name"
+      "key": "manufacturer",
+      "label": "Manufacturer",
+      "prefill": "manufacturer"
+    },
+    {
+      "key": "modelYear",
+      "label": "Model/ year of manufacturing",
+      "prefill": "model"
+    },
+    {
+      "key": "serialNumber",
+      "label": "Serial number / Chassis number",
+      "prefill": "serialNumber"
     },
     {
       "key": "swl",
@@ -14,16 +24,46 @@
       "prefill": "capacity"
     },
     {
-      "key": "quantity",
-      "label": "Qty.",
-      "prefill": "quantity"
+      "key": "staticTest",
+      "label": "Static Test (kg)"
     },
     {
-      "key": "serialNumber",
-      "label": "Serial Number",
-      "prefill": "serialNumber"
+      "key": "dynamicTest",
+      "label": "Dynamic Test (kg)"
+    },
+    {
+      "key": "breakSystem",
+      "label": "Elevator Breaks System",
+      "default": "Function Test Accept"
+    },
+    {
+      "key": "lockingDevices",
+      "label": "Locking Devices",
+      "default": "Function Test Accept"
+    },
+    {
+      "key": "powerRestore",
+      "label": "Power Restore System",
+      "default": "Function Test Accept"
     }
   ],
+  "layout": [
+    [
+      "inspectedItem",
+      "manufacturer",
+      "modelYear",
+      "serialNumber",
+      "swl"
+    ],
+    [
+      "staticTest",
+      "dynamicTest",
+      "breakSystem",
+      "lockingDevices",
+      "powerRestore"
+    ]
+  ],
+  "checklistLeft": 2,
   "checklist": [
     {
       "key": "1_elevator_inside_of_car",

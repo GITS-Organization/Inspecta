@@ -1,6 +1,6 @@
 {
   "key": "telescopic_crane",
-  "version": 1,
+  "version": 2,
   "name": "Telescopic boom mobile Crane",
   "fields": [
     {
@@ -9,53 +9,94 @@
       "prefill": "manufacturer"
     },
     {
+      "key": "modelYear",
+      "label": "Model/ year of manufacturing",
+      "prefill": "model"
+    },
+    {
+      "key": "serialNumber",
+      "label": "Serial number / Chassis number",
+      "prefill": "serialNumber"
+    },
+    {
       "key": "swl",
       "label": "SWL",
       "prefill": "capacity"
     },
     {
-      "key": "modelYear",
-      "label": "Model/Manufacturing year",
-      "prefill": "model"
-    },
-    {
-      "key": "serialNumber",
-      "label": "Serial Number",
-      "prefill": "serialNumber"
-    },
-    {
       "key": "boomLength",
-      "label": "Boom length"
+      "label": "Boom Length:",
+      "unit": "m"
     },
     {
-      "key": "maxLoadLoadTest",
-      "label": "Max. Load/ Load test"
+      "key": "maxLoad",
+      "label": "Max. Load:",
+      "unit": "ton"
+    },
+    {
+      "key": "loadTest",
+      "label": "Load test:",
+      "unit": "ton",
+      "from": [
+        "maxLoadLoadTest"
+      ]
     },
     {
       "key": "radius",
-      "label": "Radius"
+      "label": "Radius:",
+      "unit": "m"
     },
     {
       "key": "angle",
-      "label": "Angle"
+      "label": "Angle:"
     },
     {
       "key": "wireDiaRev",
-      "label": "Wire Dia. / Rev."
+      "label": "Wire diameter:",
+      "unit": "mm"
+    },
+    {
+      "key": "rev",
+      "label": "Rev."
     },
     {
       "key": "counterweight",
-      "label": "Counterweight"
+      "label": "Counter Weight",
+      "unit": "ton"
     },
     {
       "key": "hookSerialNo",
-      "label": "Hook Serial No."
+      "label": "Hook Serial No.:"
     },
     {
       "key": "hookSwlNoOfSheaves",
-      "label": "Hook SWL / No. of Sheaves"
+      "label": "Hook SWL / No. of Sheaves:"
     }
   ],
+  "layout": [
+    [
+      "inspectedItem",
+      "manufacturer",
+      "modelYear",
+      "serialNumber",
+      "swl"
+    ],
+    [
+      "boomLength",
+      "maxLoad",
+      "loadTest",
+      "radius",
+      "angle"
+    ],
+    [
+      "wireDiaRev",
+      "rev",
+      "counterweight",
+      "hookSerialNo",
+      "hookSwlNoOfSheaves"
+    ]
+  ],
+  "checklistLeft": 6,
   "checklist": [
     {
       "key": "tires_and_wheels",

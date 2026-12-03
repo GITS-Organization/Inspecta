@@ -1,0 +1,44 @@
+{
+  "key": "gear",
+  "version": 1,
+  "name": "Lifting accessory (gear)",
+  "fields": [
+    {
+      "key": "manufacturer",
+      "label": "Manufacturer",
+      "prefill": "manufacturer"
+    },
+    {
+      "key": "quantity",
+      "label": "Qty.",
+      "prefill": "quantity"
+    },
+    {
+      "key": "swl",
+      "label": "SWL",
+      "prefill": "capacity"
+    },
+    {
+      "key": "serialNumber",
+      "label": "Serial No. / ID",
+      "prefill": "serialNumber"
+    },
+    {
+      "key": "description",
+      "label": "Description"
+    }
+  ],
+  "layout": [
+    [
+      "inspectedItem",
+      "manufacturer",
+      "quantity",
+      "swl"
+    ],
+    [
+      "serialNumber",
+      "description"
+    ]
+  ],
+  "checklist": []
+}

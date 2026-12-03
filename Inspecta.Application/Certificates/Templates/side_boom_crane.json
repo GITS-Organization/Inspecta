@@ -1,12 +1,22 @@
 {
   "key": "side_boom_crane",
-  "version": 2,
+  "version": 3,
   "name": "Side Boom Crane",
   "fields": [
     {
-      "key": "description",
-      "label": "Description",
-      "prefill": "name"
+      "key": "manufacturer",
+      "label": "Manufacturer",
+      "prefill": "manufacturer"
+    },
+    {
+      "key": "modelYear",
+      "label": "Model/ year of manufacturing",
+      "prefill": "model"
+    },
+    {
+      "key": "serialNumber",
+      "label": "Serial number / Chassis number",
+      "prefill": "serialNumber"
     },
     {
       "key": "swl",
@@ -14,16 +24,43 @@
       "prefill": "capacity"
     },
     {
-      "key": "quantity",
-      "label": "Qty.",
-      "prefill": "quantity"
+      "key": "functionCheck",
+      "label": "Function Check"
     },
     {
-      "key": "serialNumber",
-      "label": "Serial Number",
-      "prefill": "serialNumber"
+      "key": "boomLength",
+      "label": "Boom Length"
+    },
+    {
+      "key": "loadTest",
+      "label": "Load test"
+    },
+    {
+      "key": "wireDia",
+      "label": "Wire dia."
+    },
+    {
+      "key": "counterweight",
+      "label": "Counterweight"
     }
   ],
+  "layout": [
+    [
+      "inspectedItem",
+      "manufacturer",
+      "modelYear",
+      "serialNumber",
+      "swl"
+    ],
+    [
+      "functionCheck",
+      "boomLength",
+      "loadTest",
+      "wireDia",
+      "counterweight"
+    ]
+  ],
+  "checklistLeft": 4,
   "checklist": [
     {
       "key": "crawler",

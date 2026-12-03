@@ -1,0 +1,53 @@
+{
+  "key": "vibrator_compactor",
+  "version": 1,
+  "name": "Vibratory Compactor",
+  "fields": [
+    {
+      "key": "manufacturer",
+      "label": "Manufacturer",
+      "prefill": "manufacturer"
+    },
+    {
+      "key": "modelYear",
+      "label": "Model/ year of manufacturing",
+      "prefill": "model"
+    },
+    {
+      "key": "serialNumber",
+      "label": "Serial number / Chassis number",
+      "prefill": "serialNumber"
+    },
+    {
+      "key": "visualExamination",
+      "label": "Visual Examination"
+    },
+    {
+      "key": "functionCheck",
+      "label": "Function Check"
+    },
+    {
+      "key": "maxPressureWork",
+      "label": "Max. Pressure work"
+    },
+    {
+      "key": "ndt",
+      "label": "NDT"
+    }
+  ],
+  "layout": [
+    [
+      "inspectedItem",
+      "manufacturer",
+      "modelYear",
+      "serialNumber"
+    ],
+    [
+      "visualExamination",
+      "functionCheck",
+      "maxPressureWork",
+      "ndt"
+    ]
+  ],
+  "checklist": []
+}

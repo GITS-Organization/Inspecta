@@ -1,7 +1,7 @@
 {
   "key": "girder_crane",
-  "version": 1,
-  "name": "Girder crane (Gantry, Jib, Overhead)",
+  "version": 2,
+  "name": "Girder crane (Gantry, Overhead)",
   "fields": [
     {
       "key": "manufacturer",
@@ -9,37 +9,65 @@
       "prefill": "manufacturer"
     },
     {
+      "key": "modelYear",
+      "label": "Model/ year of manufacturing",
+      "prefill": "model"
+    },
+    {
+      "key": "serialNumber",
+      "label": "Serial number / Chassis number",
+      "prefill": "serialNumber"
+    },
+    {
       "key": "swl",
       "label": "SWL",
       "prefill": "capacity"
     },
     {
-      "key": "modelYear",
-      "label": "Model/Manufacturing year",
-      "prefill": "model"
-    },
-    {
-      "key": "serialNumber",
-      "label": "Serial Number",
-      "prefill": "serialNumber"
-    },
-    {
       "key": "spanLength",
-      "label": "Span length"
+      "label": "Span Length"
     },
     {
-      "key": "staticLoadTestDynamicLoadTest",
-      "label": "Static Load test/ Dynamic load test"
+      "key": "staticLoadTest",
+      "label": "Static Load test",
+      "from": [
+        "staticLoadTestDynamicLoadTest"
+      ]
     },
     {
-      "key": "allowableDeflection",
-      "label": "Allowable deflection"
+      "key": "dynamicLoadTest",
+      "label": "Dynamic Load test"
     },
     {
-      "key": "actualDeflection",
-      "label": "Actual Deflection"
+      "key": "allowableActualDeflection",
+      "label": "Allowable / Actual deflection",
+      "from": [
+        "allowableDeflection",
+        "actualDeflection"
+      ]
+    },
+    {
+      "key": "wireDiaRev",
+      "label": "Wire dia. / Rev."
     }
   ],
+  "layout": [
+    [
+      "inspectedItem",
+      "manufacturer",
+      "modelYear",
+      "serialNumber",
+      "swl"
+    ],
+    [
+      "spanLength",
+      "staticLoadTest",
+      "dynamicLoadTest",
+      "allowableActualDeflection",
+      "wireDiaRev"
+    ]
+  ],
+  "checklistLeft": 3,
   "checklist": [
     {
       "key": "bridge_and_gantry",

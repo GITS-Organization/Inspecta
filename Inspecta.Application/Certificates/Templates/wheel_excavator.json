@@ -1,29 +1,55 @@
 {
   "key": "wheel_excavator",
-  "version": 2,
+  "version": 3,
   "name": "Wheel Excavator",
   "fields": [
     {
-      "key": "description",
-      "label": "Description",
-      "prefill": "name"
+      "key": "manufacturer",
+      "label": "Manufacturer",
+      "prefill": "manufacturer"
     },
     {
-      "key": "swl",
-      "label": "SWL",
-      "prefill": "capacity"
-    },
-    {
-      "key": "quantity",
-      "label": "Qty.",
-      "prefill": "quantity"
+      "key": "modelYear",
+      "label": "Model/ year of manufacturing",
+      "prefill": "model"
     },
     {
       "key": "serialNumber",
-      "label": "Serial Number",
+      "label": "Serial number / Chassis number",
       "prefill": "serialNumber"
+    },
+    {
+      "key": "visualExamination",
+      "label": "Visual Examination"
+    },
+    {
+      "key": "bucketVolume",
+      "label": "Bucket Volume"
+    },
+    {
+      "key": "hydraulicBreakerHammer",
+      "label": "Hydraulic Breaker Hummer"
+    },
+    {
+      "key": "ndt",
+      "label": "NDT"
     }
   ],
+  "layout": [
+    [
+      "inspectedItem",
+      "manufacturer",
+      "modelYear",
+      "serialNumber"
+    ],
+    [
+      "visualExamination",
+      "bucketVolume",
+      "hydraulicBreakerHammer",
+      "ndt"
+    ]
+  ],
+  "checklistLeft": 3,
   "checklist": [
     {
       "key": "tires_and_wheels",

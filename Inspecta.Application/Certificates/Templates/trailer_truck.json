@@ -1,0 +1,143 @@
+{
+  "key": "trailer_truck",
+  "version": 1,
+  "name": "Trailer Truck",
+  "fields": [
+    {
+      "key": "modelYear",
+      "label": "Model/ year of manufacturing",
+      "prefill": "model"
+    },
+    {
+      "key": "serialNumber",
+      "label": "Truck trailer Identification",
+      "prefill": "serialNumber"
+    },
+    {
+      "key": "trailerPlate",
+      "label": "Truck trailer plate no."
+    },
+    {
+      "key": "manufacturer",
+      "label": "Manufacturer",
+      "prefill": "manufacturer"
+    },
+    {
+      "key": "visualExamination",
+      "label": "Visual Examination"
+    },
+    {
+      "key": "semiTrailerIdentification",
+      "label": "Semi-trailer Identification"
+    },
+    {
+      "key": "semiTrailerPlate",
+      "label": "Semi-trailer Registration plate no."
+    }
+  ],
+  "layout": [
+    [
+      "inspectedItem",
+      "modelYear",
+      "serialNumber",
+      "trailerPlate"
+    ],
+    [
+      "manufacturer",
+      "visualExamination",
+      "semiTrailerIdentification",
+      "semiTrailerPlate"
+    ]
+  ],
+  "checklistLeft": 2,
+  "checklist": [
+    {
+      "key": "tires_and_wheels",
+      "title": "TIRES AND WHEELS",
+      "items": [
+        {
+          "key": "tread_tread_mounting",
+          "label": "TREAD/TREAD MOUNTING"
+        },
+        {
+          "key": "sidewalls_cracks",
+          "label": "SIDEWALLS/CRACKS"
+        },
+        {
+          "key": "lug_nuts",
+          "label": "LUG NUTS"
+        },
+        {
+          "key": "hub_end_seals",
+          "label": "HUB END SEALS"
+        },
+        {
+          "key": "air_pressure",
+          "label": "AIR PRESSURE"
+        }
+      ]
+    },
+    {
+      "key": "brakes",
+      "title": "BRAKES",
+      "items": [
+        {
+          "key": "air_oil_lines",
+          "label": "AIR / OIL LINES"
+        },
+        {
+          "key": "foot_brake",
+          "label": "FOOT BRAKE"
+        },
+        {
+          "key": "parking_brake",
+          "label": "PARKING BRAKE"
+        }
+      ]
+    },
+    {
+      "key": "hitching",
+      "title": "Hitching",
+      "items": [
+        {
+          "key": "power_and_brake_control_connections_between_the_trailer_and_tow_vehicle",
+          "label": "Power and brake control connections between the trailer and tow vehicle"
+        },
+        {
+          "key": "landing_gear_trailer_jack",
+          "label": "Landing gear (trailer jack)"
+        },
+        {
+          "key": "the_trailer_frame",
+          "label": "The trailer frame"
+        },
+        {
+          "key": "trailer_lights",
+          "label": "Trailer Lights"
+        },
+        {
+          "key": "trailer_tires",
+          "label": "Trailer tires"
+        }
+      ]
+    },
+    {
+      "key": "markings",
+      "title": "MARKINGS",
+      "items": [
+        {
+          "key": "model_serial_number",
+          "label": "MODEL & SERIAL NUMBER"
+        },
+        {
+          "key": "approx_wt_of_truck",
+          "label": "APPROX. WT. OF TRUCK"
+        },
+        {
+          "key": "capacity",
+          "label": "CAPACITY"
+        }
+      ]
+    }
+  ]
+}

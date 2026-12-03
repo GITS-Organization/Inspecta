@@ -1,0 +1,195 @@
+{
+  "key": "crawler_excavator",
+  "version": 1,
+  "name": "Crawler Excavator",
+  "fields": [
+    {
+      "key": "manufacturer",
+      "label": "Manufacturer",
+      "prefill": "manufacturer"
+    },
+    {
+      "key": "modelYear",
+      "label": "Model/ year of manufacturing",
+      "prefill": "model"
+    },
+    {
+      "key": "serialNumber",
+      "label": "Serial number / Chassis number",
+      "prefill": "serialNumber"
+    },
+    {
+      "key": "visualExamination",
+      "label": "Visual Examination"
+    },
+    {
+      "key": "bucketVolume",
+      "label": "Bucket Volume"
+    },
+    {
+      "key": "hydraulicBreakerHammer",
+      "label": "Hydraulic Breaker Hummer"
+    },
+    {
+      "key": "ndt",
+      "label": "NDT"
+    }
+  ],
+  "layout": [
+    [
+      "inspectedItem",
+      "manufacturer",
+      "modelYear",
+      "serialNumber"
+    ],
+    [
+      "visualExamination",
+      "bucketVolume",
+      "hydraulicBreakerHammer",
+      "ndt"
+    ]
+  ],
+  "checklistLeft": 3,
+  "checklist": [
+    {
+      "key": "crawler",
+      "title": "CRAWLER",
+      "items": [
+        {
+          "key": "track_links",
+          "label": "TRACK LINKS"
+        },
+        {
+          "key": "track_shoe",
+          "label": "TRACK SHOE"
+        },
+        {
+          "key": "idler",
+          "label": "IDLER"
+        },
+        {
+          "key": "track_roller",
+          "label": "TRACK ROLLER"
+        },
+        {
+          "key": "carier_roller",
+          "label": "CARIER ROLLER"
+        },
+        {
+          "key": "sprocket",
+          "label": "SPROCKET"
+        }
+      ]
+    },
+    {
+      "key": "brakes",
+      "title": "BRAKES",
+      "items": [
+        {
+          "key": "hydraulic_cylinders",
+          "label": "HYDRAULIC CYLINDERS"
+        }
+      ]
+    },
+    {
+      "key": "excavator_arm_and_steering_system",
+      "title": "EXCAVATOR ARM AND STEERING SYSTEM",
+      "items": [
+        {
+          "key": "cylinder_seals",
+          "label": "CYLINDER SEALS"
+        },
+        {
+          "key": "cylinder_seals_jacks",
+          "label": "CYLINDER SEALS (JACKS)"
+        },
+        {
+          "key": "hyd_hose_and_fittings",
+          "label": "HYD. HOSE AND FITTINGS"
+        },
+        {
+          "key": "hyd_oil_leaks",
+          "label": "HYD. OIL LEAKS"
+        },
+        {
+          "key": "linkages",
+          "label": "LINKAGES"
+        },
+        {
+          "key": "hoses_and_fittings",
+          "label": "HOSES AND FITTINGS"
+        },
+        {
+          "key": "cylinders_valves",
+          "label": "CYLINDERS/VALVES"
+        }
+      ]
+    },
+    {
+      "key": "bucket",
+      "title": "BUCKET",
+      "items": [
+        {
+          "key": "surface",
+          "label": "SURFACE"
+        },
+        {
+          "key": "straightness_of_blade_shank",
+          "label": "STRAIGHTNESS OF BLADE & SHANK"
+        },
+        {
+          "key": "bucket_angle",
+          "label": "Bucket ANGLE"
+        },
+        {
+          "key": "bucket_blade_shank",
+          "label": "Bucket BLADE/SHANK"
+        },
+        {
+          "key": "bucket_hooks",
+          "label": "Bucket HOOKS"
+        }
+      ]
+    },
+    {
+      "key": "markings",
+      "title": "MARKINGS",
+      "items": [
+        {
+          "key": "model_serial_number",
+          "label": "MODEL & SERIAL NUMBER"
+        },
+        {
+          "key": "approx_wt_of_truck",
+          "label": "APPROX. WT. OF TRUCK"
+        },
+        {
+          "key": "capacity",
+          "label": "CAPACITY"
+        },
+        {
+          "key": "maximum_elevation",
+          "label": "MAXIMUM ELEVATION"
+        },
+        {
+          "key": "control_functions",
+          "label": "CONTROL FUNCTIONS"
+        }
+      ]
+    },
+    {
+      "key": "controls",
+      "title": "CONTROLS",
+      "items": [
+        {
+          "key": "connections",
+          "label": "CONNECTIONS"
+        },
+        {
+          "key": "functions",
+          "label": "FUNCTIONS"
+        }
+      ]
+    }
+  ]
+}

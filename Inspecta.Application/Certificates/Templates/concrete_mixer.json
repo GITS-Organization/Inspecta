@@ -1,0 +1,52 @@
+{
+  "key": "concrete_mixer",
+  "version": 1,
+  "name": "Concrete Mixer Truck / Vehicle",
+  "fields": [
+    {
+      "key": "inspectedItem",
+      "label": "Inspected Item"
+    },
+    {
+      "key": "manufacturer",
+      "label": "Manufacturer",
+      "prefill": "manufacturer"
+    },
+    {
+      "key": "modelYear",
+      "label": "Model/ year of manufacturing",
+      "prefill": "model"
+    },
+    {
+      "key": "serialNumber",
+      "label": "Serial number / Chassis number",
+      "prefill": "serialNumber"
+    },
+    {
+      "key": "visualExamination",
+      "label": "Visual Examination:"
+    },
+    {
+      "key": "functionTest",
+      "label": "Function test:"
+    },
+    {
+      "key": "engineNumber",
+      "label": "Engine Number"
+    }
+  ],
+  "layout": [
+    [
+      "inspectedItem",
+      "manufacturer",
+      "modelYear",
+      "serialNumber"
+    ],
+    [
+      "visualExamination",
+      "functionTest",
+      "engineNumber"
+    ]
+  ],
+  "checklist": []
+}

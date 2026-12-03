@@ -1,6 +1,6 @@
 {
   "key": "basic",
-  "version": 2,
+  "version": 3,
   "name": "Standard certificate",
   "fields": [
     {
@@ -20,9 +20,20 @@
     },
     {
       "key": "serialNumber",
-      "label": "Serial Number",
+      "label": "Serial number / Chassis number",
       "prefill": "serialNumber"
     }
+  ],
+  "layout": [
+    [
+      "inspectedItem",
+      "swl",
+      "quantity",
+      "serialNumber"
+    ],
+    [
+      "description"
+    ]
   ],
   "checklist": []
 }

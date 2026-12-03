@@ -1,0 +1,139 @@
+{
+  "key": "dump_truck",
+  "version": 1,
+  "name": "Dump Truck",
+  "fields": [
+    {
+      "key": "manufacturer",
+      "label": "Manufacturer",
+      "prefill": "manufacturer"
+    },
+    {
+      "key": "modelYear",
+      "label": "Model/ year of manufacturing",
+      "prefill": "model"
+    },
+    {
+      "key": "serialNumber",
+      "label": "Serial number / Chassis number",
+      "prefill": "serialNumber"
+    },
+    {
+      "key": "visualExamination",
+      "label": "Visual Examination"
+    },
+    {
+      "key": "functionTest",
+      "label": "Function test"
+    },
+    {
+      "key": "engineNumber",
+      "label": "Engine Number"
+    },
+    {
+      "key": "dumpBoxVolume",
+      "label": "Volume of the dump box"
+    }
+  ],
+  "layout": [
+    [
+      "inspectedItem",
+      "manufacturer",
+      "modelYear",
+      "serialNumber"
+    ],
+    [
+      "visualExamination",
+      "functionTest",
+      "engineNumber",
+      "dumpBoxVolume"
+    ]
+  ],
+  "checklistLeft": 2,
+  "checklist": [
+    {
+      "key": "tires_and_wheels",
+      "title": "TIRES AND WHEELS",
+      "items": [
+        {
+          "key": "tread_tread_mounting",
+          "label": "TREAD/TREAD MOUNTING"
+        },
+        {
+          "key": "sidewalls_cracks",
+          "label": "SIDEWALLS/CRACKS"
+        },
+        {
+          "key": "lug_nuts",
+          "label": "LUG NUTS"
+        },
+        {
+          "key": "hub_end_seals",
+          "label": "HUB END SEALS"
+        },
+        {
+          "key": "air_pressure",
+          "label": "AIR PRESSURE"
+        }
+      ]
+    },
+    {
+      "key": "brakes",
+      "title": "BRAKES",
+      "items": [
+        {
+          "key": "air_oil_lines",
+          "label": "AIR / OIL LINES"
+        },
+        {
+          "key": "foot_brake",
+          "label": "FOOT BRAKE"
+        },
+        {
+          "key": "parking_brake",
+          "label": "PARKING BRAKE"
+        }
+      ]
+    },
+    {
+      "key": "dump_box",
+      "title": "Dump Box",
+      "items": [
+        {
+          "key": "door_locking",
+          "label": "Door Locking"
+        },
+        {
+          "key": "body_forming",
+          "label": "Body forming"
+        },
+        {
+          "key": "hydraulic_system",
+          "label": "Hydraulic system"
+        },
+        {
+          "key": "safety_wire",
+          "label": "Safety wire"
+        }
+      ]
+    },
+    {
+      "key": "markings",
+      "title": "MARKINGS",
+      "items": [
+        {
+          "key": "model_serial_number",
+          "label": "MODEL & SERIAL NUMBER"
+        },
+        {
+          "key": "approx_wt_of_truck",
+          "label": "APPROX. WT. OF TRUCK"
+        },
+        {
+          "key": "capacity",
+          "label": "CAPACITY"
+        }
+      ]
+    }
+  ]
+}
