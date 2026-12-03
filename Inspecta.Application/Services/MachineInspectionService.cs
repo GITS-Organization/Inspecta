@@ -257,8 +257,8 @@ public sealed class MachineInspectionService(
         var template = TemplateOf(certificate, match);
         certificate.UseTemplate(template.Key, template.Version);
         var finalTexts = MachineFormRules.WithDefaults(texts);
-        if (!finalTexts.ContainsKey("standardOfInspection"))
-            finalTexts["standardOfInspection"] = string.Join("\n", StandardsOf(match, equipment));
+        // Fixed on every submit: a certificate sent back takes the standard its machine has now.
+        finalTexts["standardOfInspection"] = string.Join("\n", StandardsOf(match, equipment));
         certificate.SaveForm(certificate.Technical, certificate.Checklist, finalTexts, certificate.DatesOf(), MachineFormRules.WithDefaults(certificate.AnswersOf()));
 
         var inspector = await userRepository.GetByIdAsync(certificate.InspectorId, cancellationToken);
@@ -1001,9 +1001,7 @@ public sealed class MachineInspectionService(
             client?.Location ?? request.Location,
             texts.GetValueOrDefault("clientRepresentative"),
             match.Item?.Name ?? item.Name,
-            texts.TryGetValue("standardOfInspection", out var standardText)
-                ? standardText.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                : StandardsOf(match, equipment),
+            PrintedStandards(certificate, texts, match, equipment),
             equipment?.LastInspectionAt is { } lastInspection ? DateOnly.FromDateTime(lastInspection.UtcDateTime) : null,
             equipment?.NextInspectionDueAt is { } nextDue ? DateOnly.FromDateTime(nextDue.UtcDateTime) : null,
             inspector?.FullName);
@@ -1072,9 +1070,7 @@ public sealed class MachineInspectionService(
         // Conclusion/Remarks holds one word: Satisfactory or Unsatisfactory. Older drafts without a result keep their text.
         var result = certificate.FinalResult.ToInspectionResult();
 
-        var standards = Text("standardOfInspection") is { } saved
-            ? saved.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            : StandardsOf(match, equipment);
+        var standards = PrintedStandards(certificate, texts, match, equipment);
         var preparedName = Text("preparedByName") ?? inspector?.FullName;
         var qualifications = Text("preparedByQualifications") ??
                              (inspector is null ? null : string.Join(", ", inspector.Qualifications.Select(value => value.Name)));
@@ -1207,6 +1203,14 @@ public sealed class MachineInspectionService(
             : !string.IsNullOrWhiteSpace(equipment?.InspectionStandard)
                 ? equipment.InspectionStandard.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 : [];
+
+    // A certificate under review or approved shows the standard it was sent with; one still being filled follows its machine.
+    private static IReadOnlyList<string> PrintedStandards(
+        InspectionCertificate? certificate, IReadOnlyDictionary<string, string> texts, TemplateMatch match, Item? equipment) =>
+        StatusOf(certificate) is not (MachineStatus.NotStarted or MachineStatus.Draft or MachineStatus.Returned) &&
+        texts.TryGetValue("standardOfInspection", out var sent) && !string.IsNullOrWhiteSpace(sent)
+            ? sent.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            : StandardsOf(match, equipment);
 
     // What happened at delivery, shown on the job afterwards: the email that went out, or that it was handed over without one.
     private async Task<MachineDelivery?> DeliveryInfoAsync(InspectionRequest request, CancellationToken cancellationToken)

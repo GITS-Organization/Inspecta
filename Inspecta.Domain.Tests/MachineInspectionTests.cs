@@ -289,6 +289,35 @@ public sealed class MachineInspectionTests : IDisposable
     }
 
     // A certificate as it was saved before the forms changed: a gear on the old "basic" template.
+    [Fact]
+    public async Task ACertificateSentBackTakesTheCurrentStandardOfItsMachine()
+    {
+        await Start();
+        using (var db = CreateContext())
+        {
+            var certificate = InspectionCertificate.CreateForTemplate(requestId, inspector.Id, chainItemId, null, "basic", 2);
+            certificate.SaveForm(
+                new Dictionary<string, string>(), new Dictionary<string, CertificateChecklistEntry>(),
+                new Dictionary<string, string> { ["standardOfInspection"] = "BS OLD:1990" },
+                new Dictionary<string, DateTimeOffset>(), new Dictionary<string, bool>());
+            certificate.SubmitForm("Eng. Karim", null);
+            db.Certificates.Add(certificate);
+            db.SaveChanges();
+        }
+
+        var underReview = await Run(service => service.GetFormAsync(requestId, chainItemId, manager.Id, "technical_manager"));
+        Assert.Equal(["BS OLD:1990"], underReview.Header.Standards);
+        using (var db = CreateContext())
+        {
+            db.Certificates.Single(value => value.RequestItemId == chainItemId).ReturnForChanges(manager.Id, "Check the serials");
+            db.SaveChanges();
+        }
+
+        var returned = await Run(service => service.GetFormAsync(requestId, chainItemId, inspector.Id, "inspector"));
+
+        Assert.Equal(CertificateTemplateCatalog.Resolve("Chain Block").Item!.Standards, returned.Header.Standards);
+    }
+
     private void SaveOnTheOldBasicTemplate(bool submitted)
     {
         using var db = CreateContext();
