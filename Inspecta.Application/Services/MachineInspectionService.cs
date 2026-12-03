@@ -97,7 +97,13 @@ public sealed class MachineInspectionService(
         var texts = Merge(certificate.TextsOf(), ReadTexts(form.Texts));
         if (form.TestTypes is { } ticked) texts[TestTypes.TextKey] = TestTypes.Join(ticked);
         if (match.Item?.Gear == true)
-            EnsureGearFitsOnePage(technical.GetValueOrDefault("serialNumber") ?? item.SerialNumber, technical.GetValueOrDefault("description"), texts);
+        {
+            // The description is counted as it will be printed, also when the form fills it in by itself.
+            var description = template.Fields.FirstOrDefault(field => field.Key == "description") is { } box
+                ? ValueOf(box, technical, item, equipment, match)
+                : null;
+            EnsureGearFitsOnePage(technical.GetValueOrDefault("serialNumber") ?? item.SerialNumber, description, texts);
+        }
         var dates = Merge(certificate.DatesOf(), ReadDates(form.Dates));
         var answers = Merge(MachineFormRules.WithDefaults(certificate.AnswersOf()), ReadAnswers(form.Answers));
         if (answers.TryGetValue("within6Months", out var six) && !(form.Answers?.ContainsKey("within12Months") ?? false))

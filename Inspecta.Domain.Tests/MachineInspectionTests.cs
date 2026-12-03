@@ -1325,6 +1325,23 @@ public sealed class MachineInspectionTests : IDisposable
     }
 
     [Fact]
+    public async Task TheDescriptionTheFormPrintsByItselfTakesItsPlaceInTheGearBudget()
+    {
+        var slings = await AddSlings();
+        await Machines(service => service.DivideAsync(requestId, slings, inspector.Id, "inspector", Division((10, new string('7', SerialNumbers.MaxCharacters)))));
+
+        // Nothing is sent for the description, so the catalogue's "Chain Sling Grade 4" (19 characters) is printed: 281 are left.
+        SaveMachineFormRequest Form(int defect) => CompleteForm("gear") with
+        {
+            Fields = CompleteForm("gear").Fields!.Where(field => field.Key != "description").ToDictionary(),
+            Texts = new Dictionary<string, string> { ["testType"] = "Visual", ["defectDescription"] = new string('d', defect) }
+        };
+
+        await Run(service => service.SaveFormAsync(requestId, slings, inspector.Id, "inspector", Form(281)));
+        await Assert.ThrowsAsync<ArgumentException>(() => Run(service => service.SaveFormAsync(requestId, slings, inspector.Id, "inspector", Form(282))));
+    }
+
+    [Fact]
     public async Task OnlyAGearIsDividedAndNotOnceACertificateOfItStarted()
     {
         await Start();
