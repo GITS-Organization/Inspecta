@@ -416,6 +416,43 @@ public sealed class CompanyProfileTests : IDisposable
         Assert.Throws<ArgumentException>(() => CompanyProfile.Create(Guid.Empty));
     }
 
+    // A tiny file can declare a huge picture, which would be decoded into memory every time a PDF is drawn.
+    [Theory]
+    [InlineData(4001, 10)]
+    [InlineData(10, 4001)]
+    [InlineData(30_000, 30_000)]
+    [InlineData(0, 10)]
+    public void ACompanyImageWiderOrTallerThan4000PixelsIsRefused(int width, int height)
+    {
+        var profile = CompanyProfile.Create(Guid.NewGuid());
+
+        Assert.Contains("pixels", Assert.Throws<ArgumentException>(() => profile.SetLogo(PngOf(width, height))).Message);
+        Assert.Contains("pixels", Assert.Throws<ArgumentException>(() => profile.SetAccreditations(PngOf(width, height))).Message);
+        Assert.Null(profile.LogoPng);
+        Assert.Null(profile.AccreditationsPng);
+    }
+
+    [Fact]
+    public void ACompanyImageOf4000PixelsASideIsAccepted()
+    {
+        var profile = CompanyProfile.Create(Guid.NewGuid());
+
+        profile.SetLogo(PngOf(4000, 4000));
+        profile.SetAccreditations(PngOf(4000, 400));
+
+        Assert.NotNull(profile.LogoPng);
+        Assert.NotNull(profile.AccreditationsPng);
+    }
+
+    // The 1 x 1 PNG with another size written in its header: only the header is read when a picture is accepted.
+    private static byte[] PngOf(int width, int height)
+    {
+        var png = (byte[])Png.Clone();
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(16), width);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(20), height);
+        return png;
+    }
+
     private sealed class FixedBranding(EmailBranding branding) : IEmailBranding
     {
         public EmailBranding Get() => branding;

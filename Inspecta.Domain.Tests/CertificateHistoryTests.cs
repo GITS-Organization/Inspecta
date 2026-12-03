@@ -1,4 +1,3 @@
-using Inspecta.Application.Contracts.Certificates;
 using Inspecta.Application.Interfaces;
 using Inspecta.Application.Services;
 using Inspecta.Domain.Entities;
@@ -8,42 +7,6 @@ namespace Inspecta.Domain.Tests;
 
 public sealed class CertificateHistoryTests
 {
-    [Fact]
-    public async Task RequestMovesToReviewOnlyAfterEveryItemCertificateIsSubmitted()
-    {
-        var coordinatorId = Guid.NewGuid();
-        var inspectorId = Guid.NewGuid();
-        var request = InspectionRequest.Create(
-            "Acme",
-            "Cairo",
-            Guid.NewGuid(),
-            [RequestItem.Create("Crane", 1), RequestItem.Create("Hoist", 1)],
-            coordinatorId);
-        request.TransitionTo(JobStatus.QuoteDraft, coordinatorId);
-        request.TransitionTo(JobStatus.QuoteSent, coordinatorId);
-        request.TransitionTo(JobStatus.Unassigned, coordinatorId);
-        request.AssignInspector(inspectorId, DateTimeOffset.UtcNow.AddDays(1), coordinatorId);
-        request.TransitionTo(JobStatus.TaskAccepted, inspectorId);
-        request.TransitionTo(JobStatus.InProgress, inspectorId);
-
-        var requestRepository = new FakeRequestRepository(request);
-        var certificateRepository = new FakeCertificateRepository(request);
-        var service = new CertificateService(certificateRepository, requestRepository);
-        var firstItemId = request.Items[0].Id;
-        var secondItemId = request.Items[1].Id;
-
-        await service.SaveDraftAsync(request.Id, firstItemId, inspectorId, "inspector", CompleteDraft());
-        await service.SubmitAsync(request.Id, firstItemId, inspectorId, "inspector");
-
-        Assert.Equal(JobStatus.InProgress, request.Status);
-
-        await service.SaveDraftAsync(request.Id, secondItemId, inspectorId, "inspector", CompleteDraft());
-        await service.SubmitAsync(request.Id, secondItemId, inspectorId, "inspector");
-
-        Assert.Equal(JobStatus.CertificateSubmitted, request.Status);
-        Assert.Equal(2, (await service.ListAsync(request.Id, inspectorId, "inspector"))?.Count);
-    }
-
     [Fact]
     public async Task ClientHistoryIncludesAllRequestsAndTheirCertificates()
     {
@@ -92,32 +55,6 @@ public sealed class CertificateHistoryTests
         Assert.Null(await certificates.ListAsync(others.Id, mine, "coordinator"));
         Assert.NotNull(await certificates.ListAsync(others.Id, colleague, "coordinator"));
     }
-
-    private static SaveCertificateDraftRequest CompleteDraft() => new()
-    {
-        Texts = new Dictionary<string, string>
-        {
-            ["standardOfInspection"] = "Standard",
-            ["testType"] = "Visual inspection"
-        },
-        Dates = new Dictionary<string, DateTimeOffset>
-        {
-            ["examination"] = new DateTimeOffset(2026, 10, 28, 0, 0, 0, TimeSpan.Zero),
-            ["nextExamination"] = new DateTimeOffset(2027, 4, 28, 0, 0, 0, TimeSpan.Zero)
-        },
-        Answers = new Dictionary<string, bool>
-        {
-            ["firstExamination"] = false,
-            ["within6Months"] = true,
-            ["within12Months"] = false,
-            ["examinationScheme"] = true,
-            ["exceptionalCircumstances"] = false,
-            ["existingDanger"] = false,
-            ["futureDanger"] = false
-        },
-        FunctionCheck = ChecklistAnswer.Pass,
-        FinalResult = CertificateResult.SafeToOperate
-    };
 
     private sealed class FakeRequestRepository(InspectionRequest request) : IRequestRepository
     {

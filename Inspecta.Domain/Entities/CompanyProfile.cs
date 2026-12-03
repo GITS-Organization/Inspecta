@@ -118,14 +118,14 @@ public sealed class CompanyProfile
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    /// <summary>Sets the logo (a PNG of at most 1 MB) or removes it with <c>null</c>.</summary>
+    /// <summary>Sets the logo (a PNG of at most 1 MB and 4000 pixels a side) or removes it with <c>null</c>.</summary>
     public void SetLogo(byte[]? png)
     {
         LogoPng = CheckPng(png, "logo");
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    /// <summary>Sets the accreditation marks printed in the foot of a certificate (a PNG of at most 1 MB) or removes them.</summary>
+    /// <summary>Sets the accreditation marks printed in the foot of a certificate (a PNG of at most 1 MB and 4000 pixels a side) or removes them.</summary>
     public void SetAccreditations(byte[]? png)
     {
         AccreditationsPng = CheckPng(png, "accreditations image");
@@ -136,7 +136,11 @@ public sealed class CompanyProfile
     {
         if (png is not { Length: > 0 }) return null;
         if (png.Length > MaxLogoBytes) throw new ArgumentException($"The {what} is larger than 1 MB.");
-        if (!png.AsSpan().StartsWith(PngSignature)) throw new ArgumentException($"The {what} must be a PNG image.");
+        if (!png.AsSpan().StartsWith(PngSignature) || SignatureImage.SizeOf(png) is not var (width, height))
+            throw new ArgumentException($"The {what} must be a PNG image.");
+        // A small file can declare a huge picture, which every PDF would decode into memory.
+        if (width is < 1 or > SignatureImage.MaxSide || height is < 1 or > SignatureImage.MaxSide)
+            throw new ArgumentException($"The {what} must be at most {SignatureImage.MaxSide} pixels wide and high.");
         return png;
     }
 

@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Inspecta.Api.Controllers;
 
-/// <summary>Manage inspection certificates associated with request items.</summary>
+/// <summary>Read the certificates of a request's items. They are filled, submitted and approved only through the Quotation queue.</summary>
 [ApiController]
 [ApiExplorerSettings(IgnoreApi = true)] // hidden from Swagger; the endpoints keep working
 [Route("api/v1/requests/{requestId:guid}/certificates")]
@@ -39,47 +39,6 @@ public sealed class CertificatesController(ICertificateService certificateServic
         if (!TryGetActor(out var actorId, out var role)) return Unauthorized();
         var certificate = await certificateService.GetAsync(requestId, requestItemId, actorId, role, cancellationToken);
         return certificate is null ? NotFound() : Ok(certificate);
-    }
-
-    /// <summary>Create or update a certificate draft for a request item.</summary>
-    [RequirePermission(Permissions.InspectionWriteLegacy)]
-    [HttpPut("{requestItemId:guid}/draft")]
-    [ProducesResponseType<CertificateResponse>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<CertificateResponse>> SaveDraft(
-        Guid requestId,
-        Guid requestItemId,
-        SaveCertificateDraftRequest request,
-        CancellationToken cancellationToken)
-    {
-        if (!TryGetActor(out var actorId, out var role)) return Unauthorized();
-        return Ok(await certificateService.SaveDraftAsync(requestId, requestItemId, actorId, role, request, cancellationToken));
-    }
-
-    /// <summary>Submit one item's certificate for technical review.</summary>
-    [RequirePermission(Permissions.InspectionWriteLegacy)]
-    [HttpPost("{requestItemId:guid}/submit")]
-    [ProducesResponseType<CertificateResponse>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<CertificateResponse>> Submit(
-        Guid requestId,
-        Guid requestItemId,
-        CancellationToken cancellationToken)
-    {
-        if (!TryGetActor(out var actorId, out var role)) return Unauthorized();
-        return Ok(await certificateService.SubmitAsync(requestId, requestItemId, actorId, role, cancellationToken));
-    }
-
-    /// <summary>Approve or return one submitted item certificate.</summary>
-    [RequirePermission(Permissions.ReviewAct)]
-    [HttpPost("{requestItemId:guid}/review")]
-    [ProducesResponseType<CertificateResponse>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<CertificateResponse>> Review(
-        Guid requestId,
-        Guid requestItemId,
-        ReviewCertificateRequest request,
-        CancellationToken cancellationToken)
-    {
-        if (!TryGetActor(out var actorId, out var role)) return Unauthorized();
-        return Ok(await certificateService.ReviewAsync(requestId, requestItemId, actorId, request, cancellationToken, role));
     }
 
     private bool TryGetActor(out Guid actorId, out string role)

@@ -77,7 +77,6 @@ public static class RolePermissions
         (Permissions.CertificatesDeliver, [Admin, Manager, Coordinator]),
 
         (Permissions.InspectionWork, [Admin, Manager, Coordinator, Inspector]),
-        (Permissions.InspectionWriteLegacy, [Admin, Manager, Inspector]),
         (Permissions.InspectionChangeDate, [Admin, Manager, Coordinator, Inspector]),
 
         (Permissions.RenewalsWork, [Admin, Manager, Coordinator]),

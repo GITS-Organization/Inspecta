@@ -35,7 +35,7 @@ public sealed class SignatureImage
     private static bool IsPng(ReadOnlySpan<byte> bytes) => bytes.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
 
     // The pixel size from the picture's own header, read before anything decodes it.
-    private static (int Width, int Height)? SizeOf(ReadOnlySpan<byte> bytes)
+    internal static (int Width, int Height)? SizeOf(ReadOnlySpan<byte> bytes)
     {
         if (IsPng(bytes))
             return bytes.Length < 24 ? null : (BinaryPrimitives.ReadInt32BigEndian(bytes[16..]), BinaryPrimitives.ReadInt32BigEndian(bytes[20..]));

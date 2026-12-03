@@ -100,18 +100,28 @@ public sealed class ReviewerHardeningTests : IClassFixture<ApiHttpTests.Api>
         Assert.Equal(("no_reviewer", HttpStatusCode.Conflict), (await CodeOf(direct), direct.StatusCode));
     }
 
+    // The old routes saved, submitted and approved certificates around the rules of the Quotation queue (a caller-chosen number, no filed PDF).
     [Fact]
-    public async Task OnlyTheReviewerCanUseTheOldReviewRoute()
+    public async Task TheOldRoutesThatWroteCertificatesAreGone()
     {
         var setup = SeedCompany();
         var request = SeedUnassigned(setup);
-        var notTheReviewer = await SignedInAs(setup.Second.Email);
+        var reviewer = await SignedInAs(setup.First.Email);
+        var certificate = $"/api/v1/requests/{request.Id}/certificates/{request.Items[0].Id}";
 
-        var refused = await notTheReviewer.PostAsJsonAsync(
-            $"/api/v1/requests/{request.Id}/certificates/{Guid.NewGuid()}/review", new { approve = false, reviewerComments = "no" });
+        var draft = await reviewer.PutAsJsonAsync(certificate + "/draft", new { texts = new { testType = "Visual" } });
+        var submit = await reviewer.PostAsync(certificate + "/submit", null);
+        var review = await reviewer.PostAsJsonAsync(certificate + "/review", new
+        {
+            approve = true, certificateNumber = "CHOSEN-1", verificationCode = "chosen", sentTo = "x@example.com",
+            signatureStrokesJson = "[[0.1,0.2,0.3,0.4]]"
+        });
+        var list = await reviewer.GetAsync($"/api/v1/requests/{request.Id}/certificates");
 
-        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-        Assert.Equal("not_the_reviewer", await CodeOf(refused));
+        Assert.Equal(
+            (HttpStatusCode.NotFound, HttpStatusCode.NotFound, HttpStatusCode.NotFound),
+            (draft.StatusCode, submit.StatusCode, review.StatusCode));
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode); // reading them stays
     }
 
     [Fact]

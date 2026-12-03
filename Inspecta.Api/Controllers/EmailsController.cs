@@ -8,21 +8,24 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Inspecta.Api.Controllers;
 
-/// <summary>Testing helpers for simulating incoming client emails.</summary>
+/// <summary>Testing helpers for simulating incoming client emails. Closed (404) on the live server.</summary>
 [ApiController]
-[ApiExplorerSettings(IgnoreApi = true)] // hidden from Swagger; the endpoints keep working
+[ApiExplorerSettings(IgnoreApi = true)] // hidden from Swagger
 [Route("api/v1/emails")]
-public sealed class EmailsController(IInspectionRequestService requestService) : ControllerBase
+public sealed class EmailsController(IInspectionRequestService requestService, IHostEnvironment environment) : ControllerBase
 {
     /// <summary>Generate a realistic client email and save its simulated webhook as an inspection request.</summary>
     [RequirePermission(Permissions.MailboxTest)]
     [HttpPost("send-test")]
     [ProducesResponseType<TestIncomingEmailResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<TestIncomingEmailResponse>> SendTest(
         TestIncomingEmailRequest request,
         CancellationToken cancellationToken)
     {
+        // A request made here looks like a client wrote in, so on the live server nobody may make one up.
+        if (environment.IsProduction()) return NotFound();
         if (!Guid.TryParse(User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var coordinatorId))
             return Unauthorized();
 

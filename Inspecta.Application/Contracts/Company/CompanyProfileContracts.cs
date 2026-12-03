@@ -54,10 +54,10 @@ public sealed record SaveCompanyProfileRequest
     /// <summary><c>#RRGGBB</c>; the green of the page bands (the default when left out).</summary>
     public string? AccentColor { get; init; }
 
-    /// <summary>The logo as base64 of a PNG (at most 1 MB). Left out keeps the current one; an empty text removes it. A company without its own logo gets the built-in one.</summary>
+    /// <summary>The logo as base64 of a PNG (at most 1 MB and 4000 pixels a side). Left out keeps the current one; an empty text removes it. A company without its own logo gets the built-in one.</summary>
     public string? LogoBase64 { get; init; }
 
-    /// <summary>The accreditation marks of the foot of a certificate, as base64 of a PNG (at most 1 MB). Left out keeps the current ones; an empty text removes them. A company without its own gets the built-in ones.</summary>
+    /// <summary>The accreditation marks of the foot of a certificate, as base64 of a PNG (at most 1 MB and 4000 pixels a side). Left out keeps the current ones; an empty text removes them. A company without its own gets the built-in ones.</summary>
     public string? AccreditationsBase64 { get; init; }
 }
 

@@ -5,6 +5,7 @@ using Inspecta.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Net.Http.Headers;
 
 namespace Inspecta.Api.Controllers;
 
@@ -50,7 +51,10 @@ public sealed class VerificationController(ClientCertificateService certificates
         if (file is null) return NotFound();
         Response.Headers.CacheControl = "no-store";
         // Inline, so a phone opens it in the browser; the name is used when it is saved.
-        Response.Headers.ContentDisposition = $"inline; filename=\"{file.FileName}\"";
+        // A header carries ASCII only: a name with Arabic letters or digits goes in filename*, with a plain fallback beside it.
+        var disposition = new ContentDispositionHeaderValue("inline");
+        disposition.SetHttpFileName(file.FileName);
+        Response.Headers.ContentDisposition = disposition.ToString();
         return File(file.Content, "application/pdf");
     }
 

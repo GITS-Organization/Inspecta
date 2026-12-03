@@ -61,6 +61,27 @@ public sealed class VerificationHttpTests : IClassFixture<ApiHttpTests.Api>
         Assert.Equal(HttpStatusCode.NotFound, (await Phone().GetAsync("/verify/A1B2C3D4E5F60719/pdf")).StatusCode);
     }
 
+    // A certificate number may be typed with Arabic letters or digits. A header carries ASCII only: the live web server answers 500 otherwise
+    // (the in-memory test server does not, so the header itself is checked).
+    [Fact]
+    public async Task ACertificateNumberedInArabicDownloadsWithAnAsciiHeaderThatKeepsItsName()
+    {
+        var phone = Phone();
+        const string code = "D1B2C3D4E5F60718";
+        const string name = "certificate-شهادة-١.pdf";
+        api.SeedAs(db => db.IssuedCertificateFiles.Add(Inspecta.Domain.Entities.IssuedCertificateFile.Create(
+            Guid.NewGuid(), Guid.NewGuid(), api.ManagerA, null, "Verified Client", "Crane", "شهادة-١", code,
+            new DateOnly(2026, 11, 1), new DateOnly(2027, 11, 1), name, [37, 80, 68, 70])));
+
+        var response = await phone.GetAsync($"/verify/{code}/pdf");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var header = Assert.Single(response.Content.Headers.GetValues("Content-Disposition"));
+        Assert.All(header, character => Assert.InRange(character, ' ', '~'));
+        Assert.Equal("inline", response.Content.Headers.ContentDisposition!.DispositionType);
+        Assert.Equal(name, response.Content.Headers.ContentDisposition.FileNameStar);
+    }
+
     [Fact]
     public async Task ReportsOfTheJobAreNeverReachableFromTheCheckPage()
     {

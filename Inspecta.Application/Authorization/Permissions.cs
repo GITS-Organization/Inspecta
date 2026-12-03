@@ -35,7 +35,6 @@ public static class Permissions
     public const string CertificatesDeliver = "Certificates.Deliver";
 
     public const string InspectionWork = "Inspection.Work";
-    public const string InspectionWriteLegacy = "Inspection.WriteLegacy";
     public const string InspectionChangeDate = "Inspection.ChangeDate";
 
     public const string RequestsView = "Requests.View";
