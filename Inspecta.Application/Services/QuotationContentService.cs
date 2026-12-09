@@ -15,15 +15,16 @@ public sealed class QuotationContentService(
     ICompanyQuotationContentRepository repository,
     ICompanyBrandingProvider brandingProvider,
     IUserRepository userRepository,
-    ICompanyRepository? companies = null) : IQuotationContentService, IQuotationContentProvider
+    ICompanyRepository? companies = null,
+    IClientRepository? clients = null) : IQuotationContentService, IQuotationContentProvider
 {
     public async Task<QuotationContentResponse> GetAsync(Guid companyId, CancellationToken cancellationToken = default)
     {
         await EnsureCompanyAsync(companyId, cancellationToken);
         var row = await repository.GetAsync(companyId, tracking: false, cancellationToken);
-        if (row is not null) return await MapAsync(row, cancellationToken);
-
         var branding = await brandingProvider.GetAsync(companyId, cancellationToken);
+        if (row is not null) return await MapAsync(row, DefaultSignatories(branding), cancellationToken);
+
         var content = QuotationEffectiveCompany.UsesBuiltInLayout(branding) ? BuiltInQuotationContent.Instance : QuotationCompanyContent.Empty;
         return new QuotationContentResponse(
             content.Terms.Select(term => new QuotationContentTerm(term.Title, term.Points, term.ShowBankAccounts)).ToArray(),
@@ -32,8 +33,16 @@ public sealed class QuotationContentService(
             new QuotationContentContacts(content.Contacts.Addresses, content.Contacts.Phones, content.Contacts.Emails, content.Contacts.Website),
             IsDefault: true,
             UpdatedAt: null,
-            UpdatedBy: null);
+            UpdatedBy: null,
+            Signatories: ToContract(content.Signatories));
     }
+
+    // What the company prints when it never set signatories: the built-in company its built-in ones, every other company none.
+    private static IReadOnlyList<QuotationSignatory>? DefaultSignatories(CompanyBranding? branding) =>
+        QuotationEffectiveCompany.UsesBuiltInLayout(branding) ? BuiltInQuotationContent.Instance.Signatories : null;
+
+    private static IReadOnlyList<QuotationContentSignatory> ToContract(IReadOnlyList<QuotationSignatory>? signatories) =>
+        (signatories ?? []).Select(signatory => new QuotationContentSignatory(signatory.Name, signatory.Title, signatory.Phone, signatory.Email)).ToArray();
 
     public async Task<QuotationContentResponse> SaveAsync(
         Guid companyId, SaveQuotationContentRequest request, Guid actorId, CancellationToken cancellationToken = default)
@@ -44,32 +53,69 @@ public sealed class QuotationContentService(
         row ??= CompanyQuotationContent.Create(companyId);
 
         // The domain checks every limit before it changes anything, so a bad request saves nothing.
-        row.Replace(request.Terms, request.BankAccounts, request.Contacts, actorId);
+        row.Replace(request.Terms, request.BankAccounts, request.Contacts, actorId, signatories: request.Signatories);
 
         if (isNew) await repository.AddAsync(row, cancellationToken);
         else await repository.SaveAsync(cancellationToken);
-        return await MapAsync(row, cancellationToken);
+        return await MapAsync(row, DefaultSignatories(await brandingProvider.GetAsync(companyId, cancellationToken)), cancellationToken);
     }
 
     public async Task<QuotationContentSnapshot?> ForQuoteAsync(
         Quote quote, InspectionRequest request, AppUser? coordinator, CompanyBranding? branding, CancellationToken cancellationToken = default)
     {
         // Sent: exactly what it was sent with (null for one sent before this was kept: it prints as it always did). A draft prints what is true now.
-        if (quote.IsSent) return QuotationContentSnapshot.FromJson(quote.CompanyContentJson);
-        return await CaptureAsync(request, coordinator, branding, cancellationToken);
+        if (quote.IsSent)
+        {
+            var kept = QuotationContentSnapshot.FromJson(quote.CompanyContentJson);
+            // One sent before the client's details were kept with it prints them as they are now (it never printed them before).
+            return kept is { Client: null } ? kept with { Client = await ClientDetailsAsync(request, quote.ContactName, cancellationToken) } : kept;
+        }
+
+        return await CaptureAsync(request, coordinator, branding, quote.ContactName, cancellationToken);
     }
 
     public async Task<QuotationContentSnapshot> CaptureAsync(
-        InspectionRequest request, AppUser? coordinator, CompanyBranding? branding, CancellationToken cancellationToken = default)
+        InspectionRequest request, AppUser? coordinator, CompanyBranding? branding, string? contactName = null, CancellationToken cancellationToken = default)
     {
-        var content = WithCoordinatorEmail(ResolveContacts(await LiveContentAsync(request.ManagerId, branding, cancellationToken), branding), coordinator);
+        var live = ResolveContacts(await LiveContentAsync(request.ManagerId, branding, cancellationToken), branding);
+        // The built-in layout never lists the coordinator's email: its cover shows the client's details and its footer the company's.
+        // A company on the earlier layout keeps listing it.
+        var content = QuotationEffectiveCompany.UsesBuiltInLayout(branding) ? live : WithCoordinatorEmail(live, coordinator);
         return new QuotationContentSnapshot(
             content,
             coordinator?.FullName ?? string.Empty,
             string.IsNullOrWhiteSpace(coordinator?.JobTitle) ? QuotationDefaults.PreparedByTitle : coordinator.JobTitle,
             string.IsNullOrWhiteSpace(coordinator?.Phone) ? null : coordinator.Phone,
             // The coordinator's sign-in email, which is always there, not the mailbox they send from.
-            string.IsNullOrWhiteSpace(coordinator?.Email) ? null : coordinator.Email);
+            string.IsNullOrWhiteSpace(coordinator?.Email) ? null : coordinator.Email,
+            await ClientDetailsAsync(request, contactName, cancellationToken));
+    }
+
+    private async Task<QuotationClientDetails> ClientDetailsAsync(InspectionRequest request, string? contactName, CancellationToken cancellationToken)
+    {
+        var client = clients is null || request.ClientId is not Guid clientId ? null : await clients.GetByIdAsync(clientId, tracking: false, cancellationToken);
+        return ResolveClientDetails(client, contactName, request.EmailFrom, request.EmailFromName, request.Location);
+    }
+
+    /// <summary>
+    /// The client's phone, email and address for the cover. The person is the contact of the client with the name the offer is addressed to
+    /// (the primary contact when it is addressed to nobody in particular). When the client has no such contact but the request came by email
+    /// from a person with that name, their email address is used. The address is the client's address, else its location, else the request's.
+    /// </summary>
+    public static QuotationClientDetails ResolveClientDetails(
+        Client? client, string? contactName, string? requestEmail, string? requestEmailName, string? requestLocation)
+    {
+        static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        var name = Clean(contactName);
+        var contacts = client?.Contacts ?? [];
+        var contact = name is null
+            ? contacts.FirstOrDefault(item => item.IsPrimary) ?? (contacts.Count == 1 ? contacts[0] : null)
+            : contacts.FirstOrDefault(item => string.Equals(item.Name?.Trim(), name, StringComparison.OrdinalIgnoreCase));
+        var senderIsContact = name is null || string.Equals(Clean(requestEmailName), name, StringComparison.OrdinalIgnoreCase);
+        return new QuotationClientDetails(
+            Clean(contact?.Phone),
+            Clean(contact?.Email) ?? (senderIsContact ? Clean(requestEmail) : null),
+            Clean(client?.Address) ?? Clean(client?.Location) ?? Clean(requestLocation));
     }
 
     // The client answers the person who prepared the quotation: their email comes first, then the company's own contact emails (an info@
@@ -112,7 +158,12 @@ public sealed class QuotationContentService(
                 row.BankAccounts.Select(account => new QuotationBankAccount(
                     account.Beneficiary ?? string.Empty, account.Bank ?? string.Empty, account.Currency ?? string.Empty,
                     account.AccountNumber ?? string.Empty, account.Iban ?? string.Empty, account.Swift ?? string.Empty)).ToArray(),
-                new QuotationContacts(contacts.Addresses ?? [], contacts.Phones ?? [], contacts.Emails ?? [], contacts.Website ?? string.Empty));
+                new QuotationContacts(contacts.Addresses ?? [], contacts.Phones ?? [], contacts.Emails ?? [], contacts.Website ?? string.Empty),
+                // Never set: the built-in company prints its built-in signatories; set (even to none): exactly that.
+                row.Signatories is { } saved
+                    ? saved.Select(signatory => new QuotationSignatory(
+                        signatory.Name ?? string.Empty, signatory.Title ?? string.Empty, signatory.Phone, signatory.Email)).ToArray()
+                    : DefaultSignatories(branding));
         }
 
         return QuotationEffectiveCompany.UsesBuiltInLayout(branding) ? BuiltInQuotationContent.Instance : QuotationCompanyContent.Empty;
@@ -124,7 +175,8 @@ public sealed class QuotationContentService(
             throw new KeyNotFoundException("Company was not found.");
     }
 
-    private async Task<QuotationContentResponse> MapAsync(CompanyQuotationContent row, CancellationToken cancellationToken)
+    private async Task<QuotationContentResponse> MapAsync(
+        CompanyQuotationContent row, IReadOnlyList<QuotationSignatory>? defaultSignatories, CancellationToken cancellationToken)
     {
         QuotationContentAuthor? author = null;
         if (row.UpdatedById is Guid by)
@@ -140,6 +192,7 @@ public sealed class QuotationContentService(
             new QuotationContentContacts(contacts.Addresses ?? [], contacts.Phones ?? [], contacts.Emails ?? [], contacts.Website ?? string.Empty),
             IsDefault: false,
             row.UpdatedAt,
-            author);
+            author,
+            row.Signatories ?? ToContract(defaultSignatories));
     }
 }

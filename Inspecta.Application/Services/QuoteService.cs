@@ -404,7 +404,11 @@ public sealed class QuoteService(
         if (previous is { DiscountPercent: > 0m })
             quote.SetDiscount(previous.DiscountPercent);
         if (previous is not null)
+        {
             quote.SetVat(previous.VatPercent);
+            quote.CopyTitlesFrom(previous);
+        }
+
         return quote;
     }
 
@@ -457,6 +461,9 @@ public sealed class QuoteService(
         // An empty box (the number not typed yet) keeps what is there; it never clears a number.
         if (!string.IsNullOrWhiteSpace(update.ProposalNumber))
             quote.SetProposalNumber(update.ProposalNumber);
+        // Left out keeps what is typed; an empty box clears it and the automatic subject is printed again.
+        if (update.Subject is not null || update.HeaderTitle is not null)
+            quote.SetTitles(update.Subject, update.HeaderTitle);
 
         await quoteRepository.SaveAsync(cancellationToken);
         return await MapAsync(quote, canManage: true, cancellationToken);
@@ -483,14 +490,14 @@ public sealed class QuoteService(
 
     // What the quotation prints from the company and the coordinator right now, to be stored with it when it is sent. The PDF that is emailed
     // is drawn from the very same values, so what the client got is what every later download shows.
-    private async Task<QuotationContentSnapshot?> CaptureContentAsync(InspectionRequest request, CancellationToken cancellationToken)
+    private async Task<QuotationContentSnapshot?> CaptureContentAsync(InspectionRequest request, string? contactName, CancellationToken cancellationToken)
     {
         if (quotationContent is null) return null;
         var coordinator = request.CoordinatorId is Guid coordinatorId
             ? await userRepository.GetByIdAsync(coordinatorId, cancellationToken)
             : null;
         var company = companyBranding is null ? null : await companyBranding.GetAsync(request.ManagerId, cancellationToken);
-        return await quotationContent.CaptureAsync(request, coordinator, company, cancellationToken);
+        return await quotationContent.CaptureAsync(request, coordinator, company, contactName, cancellationToken);
     }
 
     /// <summary>
@@ -514,7 +521,7 @@ public sealed class QuoteService(
         EnsureAllItemsPriced(quote);
 
         // Delivery comes first: if it fails nothing about the quote or the request has changed yet.
-        var content = await CaptureContentAsync(request, cancellationToken);
+        var content = await CaptureContentAsync(request, quote.ContactName, cancellationToken);
         var delivered = await deliveryService.DeliverAsync(request, quote, OutboundEmailKind.Offer, ToDraft(email), cancellationToken, content);
 
         // What is kept is what the PDF in the email really printed: for an email an earlier attempt already sent (its save was lost) that is what that
@@ -643,7 +650,7 @@ public sealed class QuoteService(
         if (!quote.IsSent) EnsureAllItemsPriced(quote);
 
         // A draft that is accepted is sent at the same time, so it is kept with what the email carried; one already sent keeps what it was sent with.
-        var content = quote.IsSent ? null : await CaptureContentAsync(request, cancellationToken);
+        var content = quote.IsSent ? null : await CaptureContentAsync(request, quote.ContactName, cancellationToken);
         var delivered = await deliveryService.DeliverAsync(request, quote, OutboundEmailKind.Accept, ToDraft(email), cancellationToken, content);
 
         if (!quote.IsSent)
@@ -853,6 +860,9 @@ public sealed class QuoteService(
             quote.DiscountPiastres,
             quote.VatPercent,
             quote.VatPiastres,
-            quote.TotalWithVatPiastres);
+            quote.TotalWithVatPiastres,
+            quote.Subject,
+            quote.HeaderTitle,
+            QuotationPdfModelFactory.SuggestedSubject(items));
     }
 }

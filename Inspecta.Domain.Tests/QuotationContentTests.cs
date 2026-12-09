@@ -140,14 +140,130 @@ public sealed class QuotationContentTests
         // The contacts it prints are its profile's, copied in so a sent quotation does not follow later profile edits.
         Assert.Equal(["12 Nile St"], otherModel.Content.Contacts.Addresses);
         Assert.Equal(["+20 1"], otherModel.Content.Contacts.Phones);
-        Assert.Equal(["coordinator@example.com", "info@nour.example"], otherModel.Content.Contacts.Emails); // the coordinator who prepared it comes first
+        Assert.Equal(["coordinator@example.com", "info@nour.example"], otherModel.Content.Contacts.Emails); // on the earlier layout the coordinator who prepared it comes first
         Assert.Equal("nour.example", otherModel.Content.Contacts.Website);
+        Assert.Null(otherModel.Content.Signatories); // no signatories: the coordinator signs
 
         var builtIn = new Setup();
         var builtInModel = await builtIn.PdfModel((await builtIn.PricedDraft()).Id);
-        var builtInWithCoordinator = BuiltInQuotationContent.Instance with { Contacts = BuiltInQuotationContent.Instance.Contacts with { Emails = ["coordinator@example.com"] } };
-        Assert.Equal(Of(builtInWithCoordinator), Of(builtInModel.Content));
+        // The built-in layout never lists the coordinator's email.
+        Assert.Equal(Of(BuiltInQuotationContent.Instance), Of(builtInModel.Content));
+        Assert.Empty(builtInModel.Content!.Contacts.Emails);
     }
+
+    [Fact]
+    public async Task TheBuiltInLayoutNeverPrintsTheCoordinatorsEmailOrNameInTheSignatureAndIsSignedByTheTwoSignatories()
+    {
+        var setup = new Setup();
+        var draft = await setup.PricedDraft();
+        await setup.Content.SaveAsync(CompanyId, new SaveQuotationContentRequest
+        {
+            Contacts = new QuotationContentContacts(["Addr"], ["+20 100"], ["info@integrity.example"], "site.example")
+        }, QuotationTests.CoordinatorId);
+
+        var model = await setup.PdfModel(draft.Id);
+
+        Assert.Equal(["info@integrity.example"], model.Content!.Contacts.Emails);
+        Assert.Equal(["Ahmed Khalil", "Mohamed Bassuny"], model.Content.Signatories!.Select(signatory => signatory.Name));
+        Assert.Equal("Technical Manager", model.Content.Signatories![0].Title);
+    }
+
+    [Fact]
+    public async Task SavedSignatoriesReplaceTheDefaultAnOmittedListKeepsThemAndAnEmptyListRemovesThem()
+    {
+        var setup = new Setup();
+        var draft = await setup.PricedDraft();
+
+        // Never set: the default ones.
+        var before = await setup.Content.GetAsync(CompanyId);
+        Assert.Equal(["Ahmed Khalil", "Mohamed Bassuny"], before.Signatories!.Select(signatory => signatory.Name));
+
+        var saved = await setup.Content.SaveAsync(CompanyId, new SaveQuotationContentRequest
+        {
+            Signatories = [new QuotationContentSignatory("  Sara Ali ", "CEO", "+20 111", "sara@x.example")]
+        }, QuotationTests.CoordinatorId);
+        var only = Assert.Single(saved.Signatories!);
+        Assert.Equal(("Sara Ali", "CEO", "+20 111", "sara@x.example"), (only.Name, only.Title, only.Phone, only.Email));
+        var model = await setup.PdfModel(draft.Id);
+        Assert.Equal("Sara Ali", Assert.Single(model.Content!.Signatories!).Name);
+
+        // A save that leaves the field out (an older screen) keeps what is saved.
+        var kept = await setup.Content.SaveAsync(CompanyId, new SaveQuotationContentRequest { Terms = [] }, QuotationTests.CoordinatorId);
+        Assert.Equal("Sara Ali", Assert.Single(kept.Signatories!).Name);
+
+        // An empty list is the company's choice to have none: the coordinator signs.
+        var none = await setup.Content.SaveAsync(CompanyId, new SaveQuotationContentRequest { Signatories = [] }, QuotationTests.CoordinatorId);
+        Assert.Empty(none.Signatories!);
+        Assert.Empty((await setup.PdfModel(draft.Id)).Content!.Signatories!);
+    }
+
+    [Fact]
+    public async Task SignatoriesAreCheckedBeforeAnythingIsSaved()
+    {
+        var setup = new Setup();
+        var tooMany = new[] { "A", "B", "C" }.Select(name => new QuotationContentSignatory(name)).ToArray();
+
+        await Assert.ThrowsAsync<ArgumentException>(() => setup.Content.SaveAsync(CompanyId, new SaveQuotationContentRequest { Signatories = tooMany }, QuotationTests.CoordinatorId));
+        await Assert.ThrowsAsync<ArgumentException>(() => setup.Content.SaveAsync(CompanyId, new SaveQuotationContentRequest { Signatories = [new QuotationContentSignatory(" ")] }, QuotationTests.CoordinatorId));
+        await Assert.ThrowsAsync<ArgumentException>(() => setup.Content.SaveAsync(CompanyId, new SaveQuotationContentRequest { Signatories = [new QuotationContentSignatory("A", Email: "not-an-email")] }, QuotationTests.CoordinatorId));
+        Assert.True((await setup.Content.GetAsync(CompanyId)).IsDefault);
+    }
+
+    [Fact]
+    public async Task ASentQuotationKeepsItsSignatoriesWhenTheCompanyChangesThem()
+    {
+        var setup = new Setup();
+        await setup.Content.SaveAsync(CompanyId, new SaveQuotationContentRequest
+        {
+            Signatories = [new QuotationContentSignatory("First Signer", "Boss")]
+        }, QuotationTests.CoordinatorId);
+        var draft = await setup.PricedDraft();
+        await setup.Fixture.Service.SendAsync(setup.Fixture.Request.Id, draft.Id, QuotationTests.CoordinatorId, "coordinator");
+
+        await setup.Content.SaveAsync(CompanyId, new SaveQuotationContentRequest { Signatories = [new QuotationContentSignatory("Second Signer")] }, QuotationTests.CoordinatorId);
+
+        var model = await setup.PdfModel(draft.Id);
+        Assert.Equal("First Signer", Assert.Single(model.Content!.Signatories!).Name);
+    }
+
+    // ---- What the coordinator types: the subject and the header title ----------------------------------------------------
+
+    [Fact]
+    public async Task TheCoordinatorTypesTheSubjectAndTheHeaderTitleSeparatelyAndAnEmptyBoxBringsBackTheAutomaticSubject()
+    {
+        var setup = new Setup();
+        var draft = await setup.PricedDraft();
+        var automatic = draft.SuggestedSubject;
+        Assert.False(string.IsNullOrWhiteSpace(automatic));
+        Assert.Null(draft.Subject);
+        Assert.Equal(automatic, (await setup.PdfModel(draft.Id)).Subject);
+
+        var typed = await Update(setup, draft, new UpdateQuoteRequest { Items = Items(setup), Subject = "Periodic inspection of the lifting equipment", HeaderTitle = "Lifting equipment" });
+        Assert.Equal("Periodic inspection of the lifting equipment", typed.Subject);
+        Assert.Equal("Lifting equipment", typed.HeaderTitle);
+        var model = await setup.PdfModel(draft.Id);
+        Assert.Equal("Periodic inspection of the lifting equipment", model.Subject);
+        Assert.Equal("Lifting equipment", model.HeaderTitle);
+
+        // Left out: both stay. Empty: it is cleared and the automatic subject is printed again.
+        var kept = await Update(setup, draft, new UpdateQuoteRequest { Items = Items(setup) });
+        Assert.Equal("Lifting equipment", kept.HeaderTitle);
+        var cleared = await Update(setup, draft, new UpdateQuoteRequest { Items = Items(setup), Subject = "  ", HeaderTitle = "" });
+        Assert.Null(cleared.Subject);
+        Assert.Null(cleared.HeaderTitle);
+        model = await setup.PdfModel(draft.Id);
+        Assert.Equal(automatic, model.Subject);
+        Assert.Null(model.HeaderTitle);
+    }
+
+    private static UpdateQuoteItem[] Items(Setup setup) =>
+    [
+        new UpdateQuoteItem { RequestItemId = setup.Fixture.Crane.Id, UnitPricePiastres = 1_200_000 },
+        new UpdateQuoteItem { RequestItemId = setup.Fixture.Receiver.Id, UnitPricePiastres = 850_000 }
+    ];
+
+    private static Task<QuoteResponse> Update(Setup setup, QuoteResponse draft, UpdateQuoteRequest request) =>
+        setup.Fixture.Service.UpdateAsync(setup.Fixture.Request.Id, draft.Id, QuotationTests.CoordinatorId, "coordinator", request);
 
     [Fact]
     public async Task IntegritysSavedContentReplacesTheBuiltInContent()
@@ -161,7 +277,7 @@ public sealed class QuotationContentTests
         Assert.Equal(["Integrity", "Bank"], model.Content!.Terms.Select(term => term.Title));
         var company = QuotationEffectiveCompany.Of(model, DefaultCompanyProfile.Instance);
         Assert.Equal(["Addr Integrity"], company.Addresses);
-        Assert.Equal(["coordinator@example.com", "offer@integrity.example"], company.Emails);
+        Assert.Equal(["offer@integrity.example"], company.Emails); // the built-in layout never lists the coordinator's email
         Assert.Equal("site.example", company.Website);
         Assert.DoesNotContain(company.Terms, term => term.Title == "Offer Validity");
     }

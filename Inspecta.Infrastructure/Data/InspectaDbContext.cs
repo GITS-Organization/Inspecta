@@ -214,6 +214,8 @@ public sealed class InspectaDbContext(
         quote.Property(item => item.Status).HasConversion<string>().HasMaxLength(24);
         quote.Property(item => item.Type).HasConversion<string>().HasMaxLength(24);
         quote.Property(item => item.ContactName).HasMaxLength(200);
+        quote.Property(item => item.Subject).HasMaxLength(Quote.MaxSubjectLength);
+        quote.Property(item => item.HeaderTitle).HasMaxLength(Quote.MaxHeaderTitleLength);
         quote.Property(item => item.QuotationNumber).HasMaxLength(40);
         quote.Property(item => item.DiscountPercent).HasPrecision(5, 2);
         quote.Property(item => item.VatPercent).HasPrecision(5, 2);
@@ -389,6 +391,7 @@ public sealed class InspectaDbContext(
         quotationContent.Ignore(item => item.Terms);
         quotationContent.Ignore(item => item.BankAccounts);
         quotationContent.Ignore(item => item.Contacts);
+        quotationContent.Ignore(item => item.Signatories);
         quotationContent.Property(item => item.TermsJson).IsRequired();
         quotationContent.Property(item => item.BankAccountsJson).IsRequired();
         quotationContent.Property(item => item.ContactsJson).IsRequired();

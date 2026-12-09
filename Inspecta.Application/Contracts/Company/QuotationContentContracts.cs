@@ -16,6 +16,13 @@ public sealed record SaveQuotationContentRequest
 
     /// <summary>At most 3 addresses, 3 phones and 3 emails; printed on the cover and in the footer of every page.</summary>
     public QuotationContentContacts? Contacts { get; init; }
+
+    /// <summary>
+    /// The people who sign the cover letter of every quotation of the company, whoever prepared it: at most 2 (name required; title, phone and
+    /// email optional, the email must contain @). Leave the field out to keep the saved ones; send an empty list to remove them, and the
+    /// letter is then signed by the coordinator who prepared the quotation.
+    /// </summary>
+    public IReadOnlyList<QuotationContentSignatory>? Signatories { get; init; }
 }
 
 /// <summary>The person who saved the content last.</summary>
@@ -29,4 +36,5 @@ public sealed record QuotationContentResponse(
     QuotationContentContacts Contacts,
     bool IsDefault,
     DateTimeOffset? UpdatedAt,
-    QuotationContentAuthor? UpdatedBy);
+    QuotationContentAuthor? UpdatedBy,
+    IReadOnlyList<QuotationContentSignatory>? Signatories = null);

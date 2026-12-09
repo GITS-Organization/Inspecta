@@ -23,6 +23,9 @@ public sealed record QuotationContentContacts(
     IReadOnlyList<string>? Emails = null,
     string? Website = null);
 
+/// <summary>A person who signs the cover letter of every quotation of the company, whoever prepared it.</summary>
+public sealed record QuotationContentSignatory(string? Name, string? Title = null, string? Phone = null, string? Email = null);
+
 /// <summary>
 /// What a company says about its quotations: the sections of its terms and conditions, its bank accounts and the contacts printed on the
 /// cover and in the footer. One row per company, replaced as a whole. No row means the company never saved any: the built-in company then
@@ -44,6 +47,10 @@ public sealed class CompanyQuotationContent
     public const int MaxPhone = 30;
     public const int MaxEmail = 100;
     public const int MaxWebsite = 100;
+    /// <summary>Two signatures fit side by side on the cover letter.</summary>
+    public const int MaxSignatories = 2;
+    public const int MaxSignatoryName = 100;
+    public const int MaxSignatoryTitle = 100;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly Regex IbanShape = new("^[A-Za-z0-9 ]+$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -57,6 +64,10 @@ public sealed class CompanyQuotationContent
     public string TermsJson { get; private set; } = "[]";
     public string BankAccountsJson { get; private set; } = "[]";
     public string ContactsJson { get; private set; } = "{}";
+
+    /// <summary>The signatories as JSON. <c>null</c> means the company never set any (the built-in company then prints its built-in ones); <c>[]</c> means it cleared them.</summary>
+    public string? SignatoriesJson { get; private set; }
+
     public DateTimeOffset UpdatedAt { get; private set; }
 
     /// <summary>Who saved it last.</summary>
@@ -70,6 +81,10 @@ public sealed class CompanyQuotationContent
 
     public QuotationContentContacts Contacts =>
         JsonSerializer.Deserialize<QuotationContentContacts>(ContactsJson, JsonOptions) ?? new QuotationContentContacts();
+
+    /// <summary>The signatories the company saved, in order; <c>null</c> when it never set any.</summary>
+    public IReadOnlyList<QuotationContentSignatory>? Signatories =>
+        SignatoriesJson is null ? null : JsonSerializer.Deserialize<List<QuotationContentSignatory>>(SignatoriesJson, JsonOptions) ?? [];
 
     public static CompanyQuotationContent Create(Guid companyId)
     {
@@ -86,15 +101,19 @@ public sealed class CompanyQuotationContent
         IReadOnlyList<QuotationContentBankAccount>? bankAccounts,
         QuotationContentContacts? contacts,
         Guid? updatedById,
-        DateTimeOffset? now = null)
+        DateTimeOffset? now = null,
+        IReadOnlyList<QuotationContentSignatory>? signatories = null)
     {
         var cleanTerms = CleanTerms(terms ?? []);
         var cleanAccounts = CleanAccounts(bankAccounts ?? []);
         var cleanContacts = CleanContacts(contacts ?? new QuotationContentContacts());
+        // Left out (null) keeps what is saved, so a client that does not send signatories yet cannot wipe them; an empty list clears them.
+        var cleanSignatories = signatories is null ? null : CleanSignatories(signatories);
 
         TermsJson = JsonSerializer.Serialize(cleanTerms, JsonOptions);
         BankAccountsJson = JsonSerializer.Serialize(cleanAccounts, JsonOptions);
         ContactsJson = JsonSerializer.Serialize(cleanContacts, JsonOptions);
+        if (cleanSignatories is not null) SignatoriesJson = JsonSerializer.Serialize(cleanSignatories, JsonOptions);
         UpdatedAt = now ?? DateTimeOffset.UtcNow;
         UpdatedById = updatedById;
     }
@@ -155,6 +174,24 @@ public sealed class CompanyQuotationContent
             List(contacts.Phones, "phone", "phones", MaxPhone),
             emails,
             CompanyProfile.Optional(contacts.Website, "The website", MaxWebsite) ?? string.Empty);
+    }
+
+    private static List<QuotationContentSignatory> CleanSignatories(IReadOnlyList<QuotationContentSignatory> signatories)
+    {
+        if (signatories.Count > MaxSignatories) throw new ArgumentException($"At most {MaxSignatories} signatories can be given.");
+        var result = new List<QuotationContentSignatory>();
+        foreach (var signatory in signatories)
+        {
+            var name = Required(signatory?.Name, "The name of a signatory", MaxSignatoryName);
+            var title = CompanyProfile.Optional(signatory!.Title, $"The title of \"{name}\"", MaxSignatoryTitle);
+            var phone = CompanyProfile.Optional(signatory.Phone, $"The phone of \"{name}\"", MaxPhone);
+            var email = CompanyProfile.Optional(signatory.Email, $"The email of \"{name}\"", MaxEmail);
+            if (email is not null && !email.Contains('@', StringComparison.Ordinal))
+                throw new ArgumentException($"The email of \"{name}\" must contain @.");
+            result.Add(new QuotationContentSignatory(name, title, phone, email));
+        }
+
+        return result;
     }
 
     private static List<string> List(IReadOnlyList<string>? values, string what, string plural, int maxLength)

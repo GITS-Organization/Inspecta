@@ -21,7 +21,7 @@ internal static class QuotationPdfModelFactory
             quote.QuotationNumber ?? $"QT-{quote.CreatedAt.Year}-{quote.Id.ToString("N")[..6].ToUpperInvariant()}",
             quote.ClientName ?? request.ClientName,
             quote.ContactName,
-            Subject(items),
+            quote.Subject ?? SuggestedSubject(items),
             issuedAt,
             validUntil,
             quote.ValidForDays,
@@ -40,11 +40,13 @@ internal static class QuotationPdfModelFactory
             quote.VatPercent,
             print?.Content,
             print?.PreparedByPhone,
-            print?.PreparedByEmail);
+            print?.PreparedByEmail,
+            quote.HeaderTitle,
+            print?.Client);
     }
 
-    // "Mobile crane, Air receiver": the distinct item types in order.
-    private static string Subject(IReadOnlyList<QuoteItem> items)
+    // "Mobile crane, Air receiver": the distinct item types in order. What the document prints as its subject until the coordinator types one.
+    public static string SuggestedSubject(IReadOnlyList<QuoteItem> items)
     {
         var subject = string.Join(", ", items.Where(item => !item.IsManDay).Select(item => item.Type).Distinct(StringComparer.OrdinalIgnoreCase));
         return subject.Length <= MaxSubjectLength ? subject : subject[..(MaxSubjectLength - 1)].TrimEnd() + "…";

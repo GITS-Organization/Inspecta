@@ -53,6 +53,21 @@ public sealed record UpdateQuoteRequest
     /// <summary>Person the offer is addressed to (the "Attention" line). Defaults to the sender name of the original email.</summary>
     [MaxLength(200)]
     public string? ContactName { get; init; }
+
+    /// <summary>
+    /// What the offer is about, printed as the "Subject" of the cover and of the cover letter. The coordinator types it; the response carries
+    /// <c>suggestedSubject</c> (worked out from the equipment types) to start from. Leave it out to keep the current one; send an empty
+    /// string to clear it, and the suggested one is printed.
+    /// </summary>
+    [MaxLength(200)]
+    public string? Subject { get; init; }
+
+    /// <summary>
+    /// Short title printed in the header of every page of the proposal, typed separately from the subject. Leave it out to keep the current
+    /// one; send an empty string to clear it, and the subject is printed there.
+    /// </summary>
+    [MaxLength(100)]
+    public string? HeaderTitle { get; init; }
 }
 
 /// <summary>The price of one request item.</summary>

@@ -514,6 +514,9 @@ namespace Inspecta.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("SignatoriesJson")
+                        .HasColumnType("text");
+
                     b.Property<string>("TermsJson")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1675,6 +1678,10 @@ namespace Inspecta.Infrastructure.Data.Migrations
                     b.Property<string>("EquipmentSummary")
                         .HasColumnType("text");
 
+                    b.Property<string>("HeaderTitle")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<string>("ItemsJson")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1710,6 +1717,10 @@ namespace Inspecta.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(24)
                         .HasColumnType("character varying(24)");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<long>("SubtotalPiastres")
                         .HasColumnType("bigint");

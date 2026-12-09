@@ -14,11 +14,25 @@ public sealed record QuotationContacts(
     public bool IsEmpty => Addresses.Count == 0 && Phones.Count == 0 && Emails.Count == 0 && string.IsNullOrWhiteSpace(Website);
 }
 
-/// <summary>What a company can set about its quotation: the terms and conditions, the bank accounts and the contacts.</summary>
+/// <summary>A person who signs the cover letter of every quotation of the company.</summary>
+public sealed record QuotationSignatory(string Name, string Title, string? Phone, string? Email);
+
+/// <summary>
+/// The client's own details printed on the cover (phone, email, address), taken from the client record and the person the offer is addressed to.
+/// A value the client record does not have is empty.
+/// </summary>
+public sealed record QuotationClientDetails(string? Phone, string? Email, string? Address);
+
+/// <summary>
+/// What a company can set about its quotation: the terms and conditions, the bank accounts, the contacts and the signatories.
+/// <paramref name="Signatories"/> are the people who sign the cover letter whoever prepared the quotation; none (null or empty) means the
+/// letter is signed by the coordinator who prepared it.
+/// </summary>
 public sealed record QuotationCompanyContent(
     IReadOnlyList<QuotationTermsSection> Terms,
     IReadOnlyList<QuotationBankAccount> BankAccounts,
-    QuotationContacts Contacts)
+    QuotationContacts Contacts,
+    IReadOnlyList<QuotationSignatory>? Signatories = null)
 {
     public static QuotationCompanyContent Empty => new([], [], QuotationContacts.Empty);
 }
@@ -32,7 +46,8 @@ public sealed record QuotationContentSnapshot(
     string PreparedBy,
     string PreparedByTitle,
     string? PreparedByPhone,
-    string? PreparedByEmail)
+    string? PreparedByEmail,
+    QuotationClientDetails? Client = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 

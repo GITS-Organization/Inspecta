@@ -13,6 +13,8 @@ public sealed class Quote
     public const int MaxValidForDays = 365;
     public const string DefaultPricingUnit = "Per Visit";
     public const int MaxProposalNumberLength = 64;
+    public const int MaxSubjectLength = 200;
+    public const int MaxHeaderTitleLength = 100;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -70,6 +72,15 @@ public sealed class Quote
 
     /// <summary>Person the offer is addressed to (the "Attention" line of the PDF).</summary>
     public string? ContactName { get; private set; }
+
+    /// <summary>
+    /// What the offer is about, as the coordinator typed it (the "Subject" of the cover and of the cover letter). Empty until typed: the
+    /// document then prints the subject worked out from the equipment types.
+    /// </summary>
+    public string? Subject { get; private set; }
+
+    /// <summary>The short title printed in the header of every page of the proposal, typed separately from <see cref="Subject"/>. Empty: the subject is used.</summary>
+    public string? HeaderTitle { get; private set; }
 
     /// <summary>Stable number shown on the cover, kept across revisions (for example <c>QT-2026-1A2B3C</c>).</summary>
     public string? QuotationNumber { get; private set; }
@@ -332,6 +343,38 @@ public sealed class Quote
 
         RequestNumber = value;
         UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    /// <summary>
+    /// Sets what the coordinator types for the document: the subject and the short title of the page header. A value left out (<c>null</c>)
+    /// keeps the current one; an empty one clears it, so the document prints the automatic subject again. Only while the quotation is a draft.
+    /// </summary>
+    public void SetTitles(string? subject, string? headerTitle)
+    {
+        EnsureEditable();
+        var cleanSubject = subject is null ? Subject : CleanTitle(subject, "The subject", MaxSubjectLength);
+        var cleanHeader = headerTitle is null ? HeaderTitle : CleanTitle(headerTitle, "The header title", MaxHeaderTitleLength);
+        Subject = cleanSubject;
+        HeaderTitle = cleanHeader;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    /// <summary>A revision starts with the subject and header title of the quotation it replaces.</summary>
+    public void CopyTitlesFrom(Quote previous)
+    {
+        ArgumentNullException.ThrowIfNull(previous);
+        EnsureEditable();
+        Subject = previous.Subject;
+        HeaderTitle = previous.HeaderTitle;
+    }
+
+    private static string? CleanTitle(string value, string field, int maxLength)
+    {
+        var text = value.Trim();
+        if (text.Length == 0) return null;
+        if (text.Length > maxLength) throw new ArgumentException($"{field} cannot be longer than {maxLength} characters.");
+        if (text.Any(char.IsControl)) throw new ArgumentException($"{field} cannot contain control characters.");
+        return text;
     }
 
     /// <summary>Marks a sent, still open quotation as replaced by a newer revision (a counter offer).</summary>

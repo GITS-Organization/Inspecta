@@ -138,9 +138,10 @@ internal static class IntegrityProposalLayout
 
                 column.Item().PaddingTop(22).PaddingHorizontal(50).Row(row =>
                 {
-                    CoverContact(row, "PHONE", Green, RowGreen, company.Phones);
-                    CoverContact(row, "EMAIL", Blue, BandBlue, EmailsOf(company));
-                    CoverContact(row, "ADDRESS", Green, RowGreen, AddressesOf(company));
+                    // The client's own details (the company's are in the footer of every page): what the coordinator sends the offer to.
+                    CoverContact(row, "PHONE", Green, RowGreen, ClientLines(model.Client?.Phone));
+                    CoverContact(row, "EMAIL", Blue, BandBlue, ClientLines(model.Client?.Email));
+                    CoverContact(row, "ADDRESS", Green, RowGreen, ClientLines(model.Client?.Address));
                 });
 
                 column.Item().PaddingTop(18).PaddingHorizontal(50).Column(bar =>
@@ -168,6 +169,9 @@ internal static class IntegrityProposalLayout
             row.RelativeItem().Background(tinted ? Color.FromHex("#D9E2F3") : White).PaddingVertical(8).PaddingHorizontal(8)
                 .Text(value).Bold().FontSize(10).FontColor(Navy).ClampLines(2);
         });
+
+    // A detail the client record does not have prints a dash, so the box is never silently empty.
+    private static IReadOnlyList<string> ClientLines(string? value) => string.IsNullOrWhiteSpace(value) ? ["—"] : [value.Trim()];
 
     private static void CoverContact(RowDescriptor row, string label, Color accent, Color tint, IReadOnlyList<string> lines) =>
         row.RelativeItem().BorderTop(3).BorderColor(accent).Background(tint).Padding(9).Column(cell =>
@@ -214,7 +218,8 @@ internal static class IntegrityProposalLayout
                 row.RelativeItem().PaddingTop(12).PaddingHorizontal(8).Column(title =>
                 {
                     title.Item().AlignCenter().Text("Technical and Commercial Proposal for").Bold().FontSize(10).FontColor(Navy);
-                    title.Item().AlignCenter().Text(model.Subject).Bold().FontSize(10).FontColor(Green).ClampLines(2);
+                    title.Item().AlignCenter().Text(string.IsNullOrWhiteSpace(model.HeaderTitle) ? model.Subject : model.HeaderTitle)
+                        .Bold().FontSize(10).FontColor(Green).ClampLines(2);
                 });
                 row.ConstantItem(150).PaddingTop(8).Column(meta =>
                 {
@@ -387,11 +392,27 @@ internal static class IntegrityProposalLayout
                 "We trust this offer meets your expectations. Please contact us if you need any clarification or would like to adjust the scope, " +
                 "and we will be glad to update the proposal accordingly. We look forward to working with you.");
             column.Item().PaddingTop(10).Text("Yours sincerely,");
-            column.Item().PaddingTop(14).Width(230).BorderTop(1.2f).BorderColor(Navy).PaddingTop(6).Column(signature =>
-            {
-                signature.Item().Text(model.PreparedBy).Bold().FontSize(11.5f).FontColor(Navy).ClampLines(2);
-                foreach (var line in QuotationPdfTemplate.SignatureLines(model)) signature.Item().Text(line).ClampLines(2);
-            });
+            // The letter is signed by the company's signatories whoever prepared the quotation; the coordinator signs only when there are none.
+            var signatories = (model.Content ?? BuiltInQuotationContent.Instance).Signatories ?? [];
+            if (signatories.Count > 0)
+                column.Item().PaddingTop(14).Row(signatures =>
+                {
+                    signatures.Spacing(26);
+                    foreach (var signatory in signatories.Take(CompanyQuotationContent.MaxSignatories))
+                        signatures.RelativeItem().BorderTop(1.2f).BorderColor(Navy).PaddingTop(6).Column(signature =>
+                        {
+                            signature.Item().Text(signatory.Name).Bold().FontSize(11.5f).FontColor(Navy).ClampLines(2);
+                            if (!string.IsNullOrWhiteSpace(signatory.Title)) signature.Item().Text(signatory.Title).ClampLines(2);
+                            if (!string.IsNullOrWhiteSpace(signatory.Phone)) signature.Item().Text($"Tel: {signatory.Phone}").ClampLines(1);
+                            if (!string.IsNullOrWhiteSpace(signatory.Email)) signature.Item().Text($"Email: {signatory.Email}").ClampLines(2);
+                        });
+                });
+            else
+                column.Item().PaddingTop(14).Width(230).BorderTop(1.2f).BorderColor(Navy).PaddingTop(6).Column(signature =>
+                {
+                    signature.Item().Text(model.PreparedBy).Bold().FontSize(11.5f).FontColor(Navy).ClampLines(2);
+                    foreach (var line in QuotationPdfTemplate.SignatureLines(model)) signature.Item().Text(line).ClampLines(2);
+                });
             column.Item().PaddingTop(8).Text(company.Name.ToUpperInvariant()).Bold().FontSize(8.5f).LetterSpacing(0.25f).FontColor(DarkGreen);
         });
 

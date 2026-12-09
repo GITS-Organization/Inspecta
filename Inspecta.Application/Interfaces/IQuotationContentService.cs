@@ -25,6 +25,7 @@ public interface IQuotationContentProvider
         Quote quote, InspectionRequest request, AppUser? coordinator, CompanyBranding? branding, CancellationToken cancellationToken = default);
 
     /// <summary>The live content now, for a quotation that is about to be sent: the caller draws the PDF from it and stores it with the quotation.</summary>
+    /// <param name="contactName">The person the offer is addressed to; the client's phone and email are the ones of the contact with this name.</param>
     Task<QuotationContentSnapshot> CaptureAsync(
-        InspectionRequest request, AppUser? coordinator, CompanyBranding? branding, CancellationToken cancellationToken = default);
+        InspectionRequest request, AppUser? coordinator, CompanyBranding? branding, string? contactName = null, CancellationToken cancellationToken = default);
 }

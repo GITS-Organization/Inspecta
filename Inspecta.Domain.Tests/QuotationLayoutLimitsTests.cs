@@ -66,6 +66,26 @@ public sealed class QuotationLayoutLimitsTests
     }
 
     [Fact]
+    public void TheBuiltInProposalKeepsTwelvePagesWithTwoSignatoriesAndTheClientsDetailsAtTheirLimits()
+    {
+        using var provider = Provider();
+        var generator = provider.GetRequiredService<IPdfGenerator>();
+        var longSignatory = new QuotationSignatory(
+            Word('N', CompanyQuotationContent.MaxSignatoryName), Word('T', CompanyQuotationContent.MaxSignatoryTitle),
+            Word('1', CompanyQuotationContent.MaxPhone), Word('m', CompanyQuotationContent.MaxEmail - 5) + "@x.co");
+        var content = BuiltInQuotationContent.Instance with { Signatories = [longSignatory, longSignatory] };
+        var client = new QuotationClientDetails(Word('1', 40), Word('c', 300) + "@x.co", Word('a', Domain.Entities.Client.MaxAddressLength));
+
+        var withBoth = generator.Generate(QuotationCompanyContentTests.Model() with { Content = content, Client = client, HeaderTitle = Word('H', 100), Subject = Word('S', 200) });
+        var onlyClient = generator.Generate(QuotationCompanyContentTests.Model() with { Client = client });
+        var empty = generator.Generate(QuotationCompanyContentTests.Model() with { Content = BuiltInQuotationContent.Instance with { Signatories = [] } });
+
+        Assert.Equal(12, PageCount(withBoth.Content));
+        Assert.Equal(12, PageCount(onlyClient.Content));
+        Assert.Equal(12, PageCount(empty.Content)); // no signatories: the coordinator signs, as before
+    }
+
+    [Fact]
     public void TheBuiltInProposalDrawsEveryLimitFilledWithWordsThatNeverBreak()
     {
         using var provider = Provider();

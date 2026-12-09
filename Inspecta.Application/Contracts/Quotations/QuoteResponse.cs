@@ -11,6 +11,8 @@ namespace Inspecta.Application.Contracts.Quotations;
 /// the current quotation since the last offer went out (they are cleared when the next one is sent).
 /// <c>subtotalPiastres</c> is the total of all lines, <c>discountPercent</c> the discount taken off it and <c>discountPiastres</c> its amount;
 /// <c>amountPiastres</c> is the total after the discount (the price of the quotation), equal to the subtotal when there is no discount.
+/// <c>subject</c> and <c>headerTitle</c> are what the coordinator typed (empty until then); <c>suggestedSubject</c> is what the document prints as
+/// the subject while <c>subject</c> is empty.
 /// </remarks>
 public sealed record QuoteResponse(
     Guid Id,
@@ -44,7 +46,10 @@ public sealed record QuoteResponse(
     long DiscountPiastres = 0,
     decimal VatPercent = 0,
     long VatPiastres = 0,
-    long TotalWithVatPiastres = 0);
+    long TotalWithVatPiastres = 0,
+    string? Subject = null,
+    string? HeaderTitle = null,
+    string? SuggestedSubject = null);
 
 /// <summary>An email the client sent back as an answer to the quotation (it replies to the email we sent).</summary>
 /// <param name="Text">What the client wrote, without the quoted earlier mails and signatures.</param>
