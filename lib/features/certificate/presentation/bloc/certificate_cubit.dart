@@ -146,10 +146,13 @@ class CertificateCubit extends Cubit<CertificateState> {
 
   Future<void> submit() => _submitMachine();
 
-  /// Leaving the screen right after an edit must not drop it: wait for the
-  /// pending save before closing.
+  /// Leaving the screen right after an edit must not drop it: save what is
+  /// still only local (a dropdown choice is kept local until the next save)
+  /// and wait for the pending save before closing. Nothing is sent when
+  /// nothing changed.
   @override
   Future<void> close() async {
+    await persist();
     await _saving;
     return super.close();
   }

@@ -13,8 +13,15 @@ class CertificateTemplate {
   /// Who issues the report; what the certificate screen shows beside "Template".
   static const String issuer = 'Integrity Intl';
 
-  /// What the "Test type" field starts as — the inspector can change it.
-  static const String defaultTestType = 'Visual & function test';
+  /// The fixed choices for the "Test type" field, as on the paper form's
+  /// tick-boxes (the last is its "Other: Functional & load test" entry). The
+  /// chosen text is what's saved and printed.
+  static const List<String> testTypes = [
+    'Visual and Function Examination',
+    'Load Test',
+    'NDT',
+    'Functional & load test',
+  ];
 
   /// How long after an examination the next one is suggested: six months for
   /// anything but equipment (gears, non-lifting items).

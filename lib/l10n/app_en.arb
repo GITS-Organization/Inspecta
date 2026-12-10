@@ -578,6 +578,7 @@
   "standardOfInspectionLabel": "Standard of inspection",
   "testTypeLabel": "Test type",
   "selectDateHint": "Select date",
+  "selectOptionHint": "Select an option",
   "inspectedItemLabel": "Inspected item",
   "manufacturerLabel": "Manufacturer",
   "modelYearLabel": "Model / year of manufacture",

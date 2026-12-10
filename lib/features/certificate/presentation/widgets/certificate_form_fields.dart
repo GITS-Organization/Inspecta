@@ -113,6 +113,156 @@ class _CertificateTextInputState extends State<CertificateTextInput> {
   }
 }
 
+/// A labelled dropdown bound to one of the certificate's free-text fields
+/// ([CertText]) with a fixed list of [options]. It looks like the date field
+/// and opens the choices in a bottom sheet. Picking one only updates the form
+/// locally — it goes to the API with the next save (another field, the
+/// submit, or leaving the screen), not on its own. A value already saved that
+/// isn't in the list (an older free-text entry) is still shown and offered,
+/// so nothing is lost until the inspector picks another.
+class CertificateDropdownInput extends StatelessWidget {
+  final String textKey;
+  final String label;
+  final List<String> options;
+
+  const CertificateDropdownInput({super.key, required this.textKey, required this.label, required this.options});
+
+  Future<void> _pick(BuildContext context, String current) async {
+    final cubit = context.read<CertificateCubit>();
+    final items = [if (current.isNotEmpty && !options.contains(current)) current, ...options];
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => _OptionSheet(title: label, options: items, selected: current),
+    );
+    if (picked != null && picked != current) cubit.setText(textKey, picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context)!;
+    return BlocSelector<CertificateCubit, CertificateState, String?>(
+      selector: (state) => state.certificate?.texts[textKey],
+      builder: (context, saved) {
+        final current = (saved ?? '').trim();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: AppTextStyles.fieldLabel.copyWith(fontSize: 13)),
+            const SizedBox(height: 8),
+            Material(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => _pick(context, current),
+                child: Container(
+                  padding: const EdgeInsetsDirectional.only(start: 12, end: 6),
+                  constraints: const BoxConstraints(minHeight: 50),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColours.border, width: 1.5),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          current.isEmpty ? t.selectOptionHint : current,
+                          style: AppTextStyles.input.copyWith(
+                            fontSize: 15,
+                            color: current.isEmpty ? AppColours.inkMuted : null,
+                            fontWeight: current.isEmpty ? FontWeight.w400 : null,
+                          ),
+                        ),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.all(8),
+                        child: Icon(Icons.keyboard_arrow_down_rounded, size: 22, color: AppColours.inkMuted),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// The bottom sheet behind [CertificateDropdownInput]: one row per option, a
+/// tick on the current one. Pops with the tapped option.
+class _OptionSheet extends StatelessWidget {
+  final String title;
+  final List<String> options;
+  final String selected;
+
+  const _OptionSheet({required this.title, required this.options, required this.selected});
+
+  @override
+  Widget build(BuildContext context) {
+    // A Material (not a decorated Container) so the rows' ink splashes show.
+    return Material(
+      color: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.8),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(color: AppColours.border, borderRadius: BorderRadius.circular(999)),
+                  ),
+                ),
+                Text(title, style: AppTextStyles.pageTitle.copyWith(fontSize: 24, height: 30 / 24)),
+                const SizedBox(height: 12),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: options.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1, color: AppColours.borderSubtle),
+                    itemBuilder: (context, index) {
+                      final option = options[index];
+                      final isSelected = option == selected;
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          option,
+                          style: AppTextStyles.cardTitle.copyWith(
+                            fontSize: 15,
+                            color: isSelected ? AppColours.primaryColor : null,
+                          ),
+                        ),
+                        trailing: isSelected
+                            ? const Icon(Icons.check_rounded, color: AppColours.primaryColor, size: 22)
+                            : null,
+                        onTap: () => Navigator.of(context).pop(option),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A labelled date field bound to one of the certificate's dates
 /// ([CertDate]): tap to pick.
 class CertificateDateInput extends StatelessWidget {

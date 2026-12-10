@@ -55,7 +55,11 @@ class ExaminationDetailsSection extends StatelessWidget {
               else
                 CertificateTextInput(textKey: CertText.standardOfInspection, label: t.standardOfInspectionLabel),
               certificateFieldGap,
-              CertificateTextInput(textKey: CertText.testType, label: t.testTypeLabel),
+              CertificateDropdownInput(
+                textKey: CertText.testType,
+                label: t.testTypeLabel,
+                options: CertificateTemplate.testTypes,
+              ),
             ],
           ),
         );

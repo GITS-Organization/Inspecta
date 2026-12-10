@@ -1598,6 +1598,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get selectDateHint => 'Select date';
 
   @override
+  String get selectOptionHint => 'Select an option';
+
+  @override
   String get inspectedItemLabel => 'Inspected item';
 
   @override

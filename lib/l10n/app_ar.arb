@@ -524,6 +524,7 @@
   "standardOfInspectionLabel": "معيار الفحص",
   "testTypeLabel": "نوع الاختبار",
   "selectDateHint": "اختر التاريخ",
+  "selectOptionHint": "اختر خيارًا",
   "inspectedItemLabel": "المعدة المفحوصة",
   "manufacturerLabel": "الشركة المصنعة",
   "modelYearLabel": "الطراز / سنة الصنع",

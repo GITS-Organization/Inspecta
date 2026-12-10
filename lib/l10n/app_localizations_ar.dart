@@ -1604,6 +1604,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get selectDateHint => 'اختر التاريخ';
 
   @override
+  String get selectOptionHint => 'اختر خيارًا';
+
+  @override
   String get inspectedItemLabel => 'المعدة المفحوصة';
 
   @override

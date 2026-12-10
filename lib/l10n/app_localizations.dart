@@ -2900,6 +2900,12 @@ abstract class AppLocalizations {
   /// **'Select date'**
   String get selectDateHint;
 
+  /// No description provided for @selectOptionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select an option'**
+  String get selectOptionHint;
+
   /// No description provided for @inspectedItemLabel.
   ///
   /// In en, this message translates to:
