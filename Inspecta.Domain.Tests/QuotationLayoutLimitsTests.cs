@@ -85,6 +85,30 @@ public sealed class QuotationLayoutLimitsTests
         Assert.Equal(12, PageCount(empty.Content)); // no signatories: the coordinator signs, as before
     }
 
+    // The totals share the height of the notes box, which is measured while drawing: whatever room is left under the services table
+    // (none, some or the whole page) and however many lines the notes take, the document must still be drawn.
+    [Fact]
+    public void TheBuiltInProposalDrawsTheTotalsWhereverTheServicesTableEnds()
+    {
+        using var provider = Provider();
+        var generator = provider.GetRequiredService<IPdfGenerator>();
+        var model = QuotationCompanyContentTests.Model();
+        string[][] notes =
+        [
+            ["Short."],
+            Enumerable.Repeat(Word('n', 55), 20).ToArray(),
+            [string.Join('\n', Enumerable.Repeat("line", 60))],
+            Enumerable.Repeat("A short note.", 60).ToArray()
+        ];
+
+        foreach (var set in notes)
+        foreach (var items in new[] { 1, 6, 9, 11, 13, 15, 17, 20, 40 })
+        {
+            var pdf = generator.Generate(model with { Items = Enumerable.Repeat(model.Items[0], items).ToArray(), Notes = set });
+            Assert.True(PageCount(pdf.Content) >= 12);
+        }
+    }
+
     [Fact]
     public void TheBuiltInProposalDrawsEveryLimitFilledWithWordsThatNeverBreak()
     {

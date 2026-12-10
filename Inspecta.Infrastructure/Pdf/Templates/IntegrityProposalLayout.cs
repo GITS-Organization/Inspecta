@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Inspecta.Application.Pdf;
 using Inspecta.Application.Pdf.Models;
 using Inspecta.Domain.Entities;
+using QuestPDF.Elements;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -676,15 +677,11 @@ internal static class IntegrityProposalLayout
 
             var notes = model.Notes.Append(QuotationDefaults.ValidityNote(model.ValidForDays)).ToList();
             var totalLength = notes.Sum(note => note.Length);
+            var lines = notes.Sum(note => 1 + note.Count(character => character == '\n'));
 
             // A few short notes sit beside the totals as in the design; a long list takes the full width underneath so it can run onto the next page.
-            if (totalLength <= 1100)
-                column.Item().Row(row =>
-                {
-                    row.RelativeItem(11).Element(remarks => ComposeRemarks(remarks, notes));
-                    row.ConstantItem(14);
-                    row.RelativeItem(9).Element(totals => ComposeTotals(totals, model));
-                });
+            if (totalLength <= 1100 && lines <= 20)
+                column.Item().Dynamic(new RemarksBesideTotals(notes, model));
             else
             {
                 column.Item().AlignRight().Width(250).Element(totals => ComposeTotals(totals, model));
@@ -700,29 +697,54 @@ internal static class IntegrityProposalLayout
             foreach (var note in notes) Bullet(column, QuotationPdfTemplate.EmphasizeLeadIn(note), 8.5f);
         });
 
+    // The notes beside the totals. The four totals share the height of the notes box, so TOTAL ends level with it, as in the design;
+    // that height depends on the notes, so it is measured here. A block that does not fit under the table moves to the next page whole.
+    private sealed class RemarksBesideTotals(IReadOnlyList<string> notes, QuotationPdfModel model) : IDynamicComponent
+    {
+        private const float Gap = 14;
+
+        public DynamicComponentComposeResult Compose(DynamicContext context)
+        {
+            var remarksWidth = (context.AvailableSize.Width - Gap) * 11 / 20;
+            var remarksHeight = context.CreateElement(box => box.Width(remarksWidth).Element(remarks => ComposeRemarks(remarks, notes))).Size.Height;
+            var block = context.CreateElement(box => box.Row(row =>
+            {
+                row.ConstantItem(remarksWidth).Element(remarks => ComposeRemarks(remarks, notes));
+                row.ConstantItem(Gap);
+                row.RelativeItem().Element(totals => ComposeTotals(totals, model, remarksHeight / 4));
+            }));
+            var fits = block.Size.Height <= context.AvailableSize.Height;
+            return new DynamicComponentComposeResult { Content = fits ? block : context.CreateElement(_ => { }), HasMoreContent = !fits };
+        }
+    }
+
     // The discount is worked out by the same function as in the quotation, so the PDF and the screen show the same figures.
-    private static void ComposeTotals(IContainer container, QuotationPdfModel model) =>
+    // Discount and VAT are always listed: one that does not apply shows a dash instead of an amount.
+    private static void ComposeTotals(IContainer container, QuotationPdfModel model, float rowHeight = 0) =>
         container.Column(column =>
         {
             var subtotal = model.Items.Aggregate(0L, (sum, item) => checked(sum + (item.TotalPiastres ?? 0)));
             var discount = Quote.DiscountOf(subtotal, model.DiscountPercent);
             var vat = model.VatPercent > 0m ? Quote.VatOf(subtotal - discount, model.VatPercent) : 0L;
 
-            void Row(string label, string value) =>
-                column.Item().BorderBottom(0.5f).BorderColor(Line).PaddingVertical(11).Row(row =>
+            // No value draws the short rule of the design in place of an amount.
+            void Row(string label, string? value) =>
+                column.Item().BorderBottom(0.5f).BorderColor(Line).MinHeight(rowHeight).AlignMiddle().PaddingVertical(11).Row(row =>
                 {
                     row.RelativeItem().PaddingLeft(10).Text(label).Bold().FontSize(10).FontColor(Muted);
-                    row.ConstantItem(112).AlignCenter().Text(value).Bold().FontSize(10).FontColor(Navy);
+                    var amount = row.ConstantItem(112);
+                    if (value is null) amount.AlignCenter().AlignMiddle().Width(28).Height(1).Background(Navy);
+                    else amount.AlignCenter().Text(value).Bold().FontSize(10).FontColor(Navy);
                 });
 
-            if (model.DiscountPercent > 0m || model.VatPercent > 0m)
-                Row("Subtotal", QuotationPdfTemplate.FormatMoney(subtotal));
-            if (model.DiscountPercent > 0m)
-                Row($"Discount ({model.DiscountPercent.ToString("0.##", CultureInfo.InvariantCulture)}%)", "- " + QuotationPdfTemplate.FormatMoney(discount));
-            if (model.VatPercent > 0m)
-                Row($"VAT ({model.VatPercent.ToString("0.##", CultureInfo.InvariantCulture)}%)", QuotationPdfTemplate.FormatMoney(vat));
+            static string Percent(string label, decimal percent) =>
+                percent > 0m ? $"{label} ({percent.ToString("0.##", CultureInfo.InvariantCulture)}%)" : label;
 
-            column.Item().Background(Green).PaddingVertical(15).Row(row =>
+            Row("Subtotal", QuotationPdfTemplate.FormatMoney(subtotal));
+            Row(Percent("Discount", model.DiscountPercent), model.DiscountPercent > 0m ? "- " + QuotationPdfTemplate.FormatMoney(discount) : null);
+            Row(Percent("VAT", model.VatPercent), model.VatPercent > 0m ? QuotationPdfTemplate.FormatMoney(vat) : null);
+
+            column.Item().Background(Green).MinHeight(rowHeight).AlignMiddle().PaddingVertical(15).Row(row =>
             {
                 row.RelativeItem().PaddingLeft(10).Text("TOTAL").Bold().FontSize(11).LetterSpacing(0.2f).FontColor(White);
                 row.ConstantItem(112).AlignCenter().Text(QuotationPdfTemplate.FormatMoney(subtotal - discount + vat)).Bold().FontSize(10.5f).FontColor(White);
