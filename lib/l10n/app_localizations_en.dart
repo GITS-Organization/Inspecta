@@ -2732,6 +2732,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reportsSaveFailed => 'The file could not be saved.';
 
   @override
+  String get reportsSaveTooltip => 'Save a copy';
+
+  @override
+  String get reportsOpenFailed =>
+      'No app on this device could open this file. Use Save a copy instead.';
+
+  @override
+  String get reportsImageFailed => 'This image could not be displayed.';
+
+  @override
   String get reportsLoadError => 'The reports could not be loaded.';
 
   @override

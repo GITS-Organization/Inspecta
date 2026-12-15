@@ -1,5 +1,20 @@
 import 'package:equatable/equatable.dart';
 
+/// How the app shows a report once its bytes are in hand.
+enum JobReportKind {
+  /// PNG, JPEG or GIF: drawn in the app, pinch to zoom.
+  image,
+
+  /// Drawn page by page in the app's PDF preview.
+  pdf,
+
+  /// TXT or CSV: shown as plain text.
+  text,
+
+  /// Word, Excel, PowerPoint and anything else: handed to an app that can open it.
+  other,
+}
+
 /// One report file an inspector attached to a job (a scanned report, a
 /// photo, a spreadsheet). It belongs to the job, with an optional link to one
 /// machine, and is never part of a certificate.
@@ -29,6 +44,33 @@ class JobReport extends Equatable {
     this.uploadedAt,
     this.canDelete = false,
   });
+
+  /// The file name's extension in lower case, without the dot; empty when it has none.
+  String get extension {
+    final dot = fileName.lastIndexOf('.');
+    return dot < 0 || dot == fileName.length - 1 ? '' : fileName.substring(dot + 1).toLowerCase();
+  }
+
+  /// How to show it. The extension decides first (it is what the API checks on
+  /// upload); the content type only settles a name that has no usable extension.
+  JobReportKind get kind {
+    switch (extension) {
+      case 'png' || 'jpg' || 'jpeg' || 'gif':
+        return JobReportKind.image;
+      case 'pdf':
+        return JobReportKind.pdf;
+      case 'txt' || 'csv':
+        return JobReportKind.text;
+      case '':
+        final type = contentType?.toLowerCase() ?? '';
+        if (type.startsWith('image/')) return JobReportKind.image;
+        if (type == 'application/pdf') return JobReportKind.pdf;
+        if (type == 'text/plain' || type == 'text/csv') return JobReportKind.text;
+        return JobReportKind.other;
+      default:
+        return JobReportKind.other;
+    }
+  }
 
   @override
   List<Object?> get props => [

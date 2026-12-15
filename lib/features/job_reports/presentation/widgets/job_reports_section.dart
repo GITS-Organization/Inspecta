@@ -18,9 +18,11 @@ import '../../domain/entities/job_report.dart';
 import '../../domain/entities/job_report_failure.dart';
 import '../bloc/job_reports_cubit.dart';
 import 'job_report_labels.dart';
+import 'job_report_viewer.dart';
 
 /// A job's Reports: the files the inspector attached while inspecting. Anyone
-/// who can see them can open (save) one or all of them in a ZIP; the API's
+/// who can see them can open one (images, PDFs and text show in the app,
+/// Office files in another app), save a copy, or save all of them in a ZIP; the API's
 /// flags say who may add a file (`canUpload`) and who may remove each one
 /// (`canDelete`).
 ///
@@ -63,15 +65,41 @@ class _SectionView extends StatelessWidget {
     }
   }
 
-  Future<void> _open(BuildContext context, JobReport report) async {
+  /// Fetches the file; null once the user has been told why it could not be read.
+  Future<Uint8List?> _fetch(BuildContext context, JobReport report) async {
     final t = AppLocalizations.of(context)!;
     final result = await context.read<JobReportsCubit>().download(report);
-    if (!context.mounted) return;
+    if (!context.mounted) return null;
     if (result.failure != null) {
       MToast.showError(message: result.failure!.message(t));
-    } else if (result.bytes != null) {
-      await _save(context, result.bytes!, report.fileName);
+      return null;
     }
+    final bytes = result.bytes;
+    if (bytes == null) return null; // another action was running
+    if (bytes.isEmpty) {
+      MToast.showError(message: t.reportsErrorUnreadable);
+      return null;
+    }
+    return bytes;
+  }
+
+  /// Shows the file: in the app for images, PDFs and text, in another app for
+  /// Word, Excel and the rest.
+  Future<void> _open(BuildContext context, JobReport report) async {
+    final bytes = await _fetch(context, report);
+    if (bytes == null || !context.mounted) return;
+    await openJobReport(
+      context,
+      report: report,
+      bytes: bytes,
+      onSave: () => _save(context, bytes, report.fileName),
+    );
+  }
+
+  Future<void> _saveCopy(BuildContext context, JobReport report) async {
+    final bytes = await _fetch(context, report);
+    if (bytes == null || !context.mounted) return;
+    await _save(context, bytes, report.fileName);
   }
 
   Future<void> _downloadAll(BuildContext context) async {
@@ -250,6 +278,7 @@ class _SectionView extends StatelessWidget {
                     busy: state.busyFileId == report.id,
                     enabled: !state.isBusy,
                     onOpen: () => _open(context, report),
+                    onSave: () => _saveCopy(context, report),
                     onRemove: report.canDelete ? () => _remove(context, report) : null,
                   ),
                 ],
@@ -279,14 +308,15 @@ class _SectionView extends StatelessWidget {
 }
 
 /// One file of the list: its icon, name, size and machine, who added it and
-/// when. Tapping it saves the file; the bin shows only when the API allows
-/// removing it.
+/// when. Tapping it opens the file; the download button saves a copy and the
+/// bin shows only when the API allows removing it.
 class _FileRow extends StatelessWidget {
   final JobReport report;
   final String locale;
   final bool busy;
   final bool enabled;
   final VoidCallback onOpen;
+  final VoidCallback onSave;
   final VoidCallback? onRemove;
 
   const _FileRow({
@@ -295,6 +325,7 @@ class _FileRow extends StatelessWidget {
     required this.busy,
     required this.enabled,
     required this.onOpen,
+    required this.onSave,
     required this.onRemove,
   });
 
@@ -362,6 +393,11 @@ class _FileRow extends StatelessWidget {
               ),
             ),
           ),
+        ),
+        IconButton(
+          onPressed: enabled ? onSave : null,
+          tooltip: AppLocalizations.of(context)!.reportsSaveTooltip,
+          icon: const Icon(Icons.download_rounded, color: AppColours.primaryDark),
         ),
         if (onRemove != null)
           IconButton(

@@ -4892,6 +4892,24 @@ abstract class AppLocalizations {
   /// **'The file could not be saved.'**
   String get reportsSaveFailed;
 
+  /// No description provided for @reportsSaveTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Save a copy'**
+  String get reportsSaveTooltip;
+
+  /// No description provided for @reportsOpenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'No app on this device could open this file. Use Save a copy instead.'**
+  String get reportsOpenFailed;
+
+  /// No description provided for @reportsImageFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'This image could not be displayed.'**
+  String get reportsImageFailed;
+
   /// No description provided for @reportsLoadError.
   ///
   /// In en, this message translates to:

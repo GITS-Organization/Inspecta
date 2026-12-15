@@ -78,6 +78,43 @@ void main() {
     expect(list.expiresAt, DateTime.utc(2026, 6, 1));
   });
 
+  group('how a report is shown', () {
+    JobReportKind kindOf(String name, {String? contentType}) =>
+        JobReport(id: 'f', fileName: name, sizeBytes: 1, contentType: contentType).kind;
+
+    test('images, PDFs and text show in the app, whatever the case of the extension', () {
+      expect(kindOf('Photo.JPG'), JobReportKind.image);
+      expect(kindOf('scan.png'), JobReportKind.image);
+      expect(kindOf('anim.gif'), JobReportKind.image);
+      expect(kindOf('Weld report.PDF'), JobReportKind.pdf);
+      expect(kindOf('readings.csv'), JobReportKind.text);
+      expect(kindOf('notes.txt'), JobReportKind.text);
+    });
+
+    test('Office files go to another app', () {
+      for (final name in ['a.doc', 'a.docx', 'a.xls', 'a.xlsx', 'a.ppt', 'a.pptx']) {
+        expect(kindOf(name), JobReportKind.other, reason: name);
+      }
+    });
+
+    test('a dotted name is read by its last extension', () {
+      expect(kindOf('report.v2.final.pdf'), JobReportKind.pdf);
+      expect(JobReport(id: 'f', fileName: 'report.v2.xlsx', sizeBytes: 1).extension, 'xlsx');
+    });
+
+    test('a name with no extension falls back to the content type', () {
+      expect(kindOf('scan', contentType: 'image/png'), JobReportKind.image);
+      expect(kindOf('scan.', contentType: 'application/pdf'), JobReportKind.pdf);
+      expect(kindOf('scan', contentType: 'text/csv'), JobReportKind.text);
+      expect(kindOf('scan', contentType: 'application/octet-stream'), JobReportKind.other);
+      expect(kindOf('scan'), JobReportKind.other);
+    });
+
+    test('the extension wins over a misleading content type', () {
+      expect(kindOf('sheet.xlsx', contentType: 'image/png'), JobReportKind.other);
+    });
+  });
+
   group('adding a file', () {
     final empty = JobReportList(canUpload: true);
 

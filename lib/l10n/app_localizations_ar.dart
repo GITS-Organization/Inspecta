@@ -2725,6 +2725,16 @@ class AppLocalizationsAr extends AppLocalizations {
   String get reportsSaveFailed => 'تعذّر حفظ الملف.';
 
   @override
+  String get reportsSaveTooltip => 'حفظ نسخة';
+
+  @override
+  String get reportsOpenFailed =>
+      'لا يوجد تطبيق على هذا الجهاز يمكنه فتح هذا الملف. استخدم «حفظ نسخة» بدلاً من ذلك.';
+
+  @override
+  String get reportsImageFailed => 'تعذّر عرض هذه الصورة.';
+
+  @override
   String get reportsLoadError => 'تعذّر تحميل التقارير.';
 
   @override
