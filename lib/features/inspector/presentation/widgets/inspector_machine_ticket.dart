@@ -31,12 +31,16 @@ class InspectorMachineTicket extends StatelessWidget {
   /// The inspection hasn't started, so the machine can't be filled in yet.
   final bool locked;
 
+  /// "Edit details" and "Remove", for a machine the user may change.
+  final Widget? changeActions;
+
   const InspectorMachineTicket({
     super.key,
     required this.machine,
     required this.onTap,
     this.onViewPdf,
     this.locked = false,
+    this.changeActions,
   });
 
   static const _cardRadius = 26.0;
@@ -111,6 +115,7 @@ class InspectorMachineTicket extends StatelessWidget {
           icon: next.icon,
           onPressed: onViewPdf ?? onTap,
         ),
+      ?changeActions,
     ];
 
     return RiseIn(

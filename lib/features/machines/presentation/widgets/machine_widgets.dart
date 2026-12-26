@@ -174,12 +174,16 @@ class MachineCard extends StatelessWidget {
   /// the footer says so instead of offering a step.
   final bool locked;
 
+  /// "Edit details" and "Remove", for a machine the user may change.
+  final Widget? changeActions;
+
   const MachineCard({
     super.key,
     required this.machine,
     required this.onTap,
     this.onViewPdf,
     this.locked = false,
+    this.changeActions,
   });
 
   static String _join(Iterable<String?> parts, String separator) => parts
@@ -359,11 +363,61 @@ class MachineCard extends StatelessWidget {
                     child: _NextStep(label: next),
                   ),
                 ],
+                if (changeActions != null) ...[
+                  const SizedBox(height: 8),
+                  changeActions!,
+                ],
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// "Edit details" and "Remove" at the foot of a machine's card. Without
+/// [onRemove] (its certificate was started) only the first shows. Neither can
+/// be pressed while a change is being sent; [busy] spins on this one.
+class MachineChangeActions extends StatelessWidget {
+  final VoidCallback onEdit;
+  final VoidCallback? onRemove;
+  final bool enabled;
+  final bool busy;
+
+  const MachineChangeActions({
+    super.key,
+    required this.onEdit,
+    required this.onRemove,
+    this.enabled = true,
+    this.busy = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context)!;
+    ButtonStyle style(Color color) => TextButton.styleFrom(foregroundColor: color, minimumSize: const Size(0, 44));
+
+    return Wrap(
+      spacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        TextButton.icon(
+          onPressed: enabled ? onEdit : null,
+          style: style(AppColours.primaryColor),
+          icon: const Icon(Icons.edit_outlined, size: 18),
+          label: Text(t.editDetailsAction),
+        ),
+        if (onRemove != null)
+          TextButton.icon(
+            onPressed: enabled ? onRemove : null,
+            style: style(AppColours.errorText),
+            icon: busy
+                ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.delete_outline_rounded, size: 18),
+            label: Text(t.removeItemAction),
+          ),
+      ],
     );
   }
 }

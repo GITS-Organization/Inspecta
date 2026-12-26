@@ -48,18 +48,27 @@ import 'features/job_reports/presentation/bloc/job_reports_cubit.dart';
 import 'features/machines/data/datasources/machines_api_client_services.dart';
 import 'features/machines/data/repositories/machines_repository_impl.dart';
 import 'features/machines/domain/repositories/machines_repository.dart';
+import 'features/machines/domain/entities/job_machines.dart';
+import 'features/machines/domain/usecases/add_job_machine.dart';
 import 'features/machines/domain/usecases/approve_all_machines.dart';
 import 'features/machines/domain/usecases/deliver_to_client.dart';
+import 'features/machines/domain/usecases/edit_machine_details.dart';
+import 'features/machines/domain/usecases/get_available_machines.dart';
 import 'features/machines/domain/usecases/get_delivery_preview.dart';
 import 'features/machines/domain/usecases/return_job_to_inspector.dart';
 import 'features/machines/domain/usecases/get_job_machines.dart';
 import 'features/machines/domain/usecases/get_machine_form.dart';
+import 'features/machines/domain/usecases/get_machine_details.dart';
 import 'features/machines/domain/usecases/get_machine_pdf.dart';
+import 'features/machines/domain/usecases/get_machine_types.dart';
+import 'features/machines/domain/usecases/remove_job_machine.dart';
 import 'features/machines/domain/usecases/save_machine_form.dart';
 import 'features/machines/domain/usecases/submit_all_machines.dart';
 import 'features/machines/domain/usecases/submit_machine.dart';
 import 'features/machines/domain/usecases/start_job_inspection.dart';
+import 'features/machines/presentation/bloc/available_machines_cubit.dart';
 import 'features/machines/presentation/bloc/job_machines_cubit.dart';
+import 'features/machines/presentation/bloc/machine_details_cubit.dart';
 import 'features/queue/data/datasources/queue_api_client_services.dart';
 import 'features/queue/data/repositories/queue_repository_impl.dart';
 import 'features/queue/domain/repositories/queue_repository.dart';
@@ -254,6 +263,12 @@ void _registerMachines() {
     ..registerLazySingleton(() => SaveMachineForm(getIt()))
     ..registerLazySingleton(() => SubmitMachine(getIt()))
     ..registerLazySingleton(() => SubmitAllMachines(getIt()))
+    ..registerLazySingleton(() => GetAvailableMachines(getIt()))
+    ..registerLazySingleton(() => GetMachineTypes(getIt()))
+    ..registerLazySingleton(() => AddJobMachine(getIt()))
+    ..registerLazySingleton(() => GetMachineDetails(getIt()))
+    ..registerLazySingleton(() => EditMachineDetails(getIt()))
+    ..registerLazySingleton(() => RemoveJobMachine(getIt()))
     ..registerLazySingleton(() => GetDeliveryPreview(getIt()))
     ..registerLazySingleton(() => DeliverToClient(getIt()))
     ..registerLazySingleton(() => ApproveAllMachines(getIt()))
@@ -264,7 +279,16 @@ void _registerMachines() {
         getMachines: getIt(),
         startInspection: getIt(),
         submitAll: getIt(),
+        addMachine: getIt(),
+        editDetails: getIt(),
+        removeMachine: getIt(),
       ),
+    )
+    ..registerFactoryParam<AvailableMachinesCubit, String, void>(
+      (requestId, _) => AvailableMachinesCubit(requestId: requestId, getAvailable: getIt()),
+    )
+    ..registerFactoryParam<MachineDetailsCubit, String, MachineSummary>(
+      (requestId, machine) => MachineDetailsCubit(requestId: requestId, machine: machine, getDetails: getIt()),
     );
 }
 

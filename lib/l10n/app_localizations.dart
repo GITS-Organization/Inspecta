@@ -78,8 +78,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -87,9 +86,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -5017,6 +5014,216 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The email is too large with these reports. Nothing was sent. Untick some reports and send again.'**
   String get deliveryErrorEmailTooLarge;
+
+  /// No description provided for @addMachineAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add machine'**
+  String get addMachineAction;
+
+  /// No description provided for @machinesNoneYetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No machines yet'**
+  String get machinesNoneYetTitle;
+
+  /// No description provided for @machinesNoneYetMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Add the machines you find on site.'**
+  String get machinesNoneYetMessage;
+
+  /// No description provided for @addMachineClientTab.
+  ///
+  /// In en, this message translates to:
+  /// **'The client\'s machines'**
+  String get addMachineClientTab;
+
+  /// No description provided for @addMachineNewTab.
+  ///
+  /// In en, this message translates to:
+  /// **'A new machine'**
+  String get addMachineNewTab;
+
+  /// No description provided for @availableMachinesSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search name, serial number or model'**
+  String get availableMachinesSearchHint;
+
+  /// No description provided for @availableMachinesEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No machines to choose from'**
+  String get availableMachinesEmptyTitle;
+
+  /// No description provided for @availableMachinesEmptyMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'None is registered for this client, or they are all in the job already.'**
+  String get availableMachinesEmptyMessage;
+
+  /// No description provided for @availableMachinesNoMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'No machine matches your search'**
+  String get availableMachinesNoMatch;
+
+  /// No description provided for @availableMachinesError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load the client\'s machines.'**
+  String get availableMachinesError;
+
+  /// No description provided for @addMachineChooseAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get addMachineChooseAction;
+
+  /// No description provided for @machineTypeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get machineTypeLabel;
+
+  /// No description provided for @machineTypeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the type'**
+  String get machineTypeHint;
+
+  /// No description provided for @machineTypeSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search types'**
+  String get machineTypeSearchHint;
+
+  /// No description provided for @machineTypeNoMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'No type matches your search.'**
+  String get machineTypeNoMatch;
+
+  /// No description provided for @machineTypeRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the type.'**
+  String get machineTypeRequired;
+
+  /// No description provided for @machineSerialNumberLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Serial number'**
+  String get machineSerialNumberLabel;
+
+  /// No description provided for @machineNoSerialCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'No serial number on the machine'**
+  String get machineNoSerialCheck;
+
+  /// No description provided for @machineSerialRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the serial number, or tick the box below if there is none.'**
+  String get machineSerialRequired;
+
+  /// No description provided for @machineSerialNoDigit.
+  ///
+  /// In en, this message translates to:
+  /// **'A serial number has at least one digit. If there is none, tick the box below.'**
+  String get machineSerialNoDigit;
+
+  /// No description provided for @machineGearHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Type its serial numbers in its certificate.'**
+  String get machineGearHint;
+
+  /// No description provided for @machineQuantityInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a quantity from 1 to {max}.'**
+  String machineQuantityInvalid(int max);
+
+  /// No description provided for @machineSwlLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'SWL'**
+  String get machineSwlLabel;
+
+  /// No description provided for @optionalFieldLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'{label} (optional)'**
+  String optionalFieldLabel(String label);
+
+  /// No description provided for @machineLocationUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'The saved location couldn\'t be read. Enter it again, or it will be cleared when you save.'**
+  String get machineLocationUnknown;
+
+  /// No description provided for @machineDetailsLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load this machine\'s details.'**
+  String get machineDetailsLoadError;
+
+  /// No description provided for @machineAddedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Machine added.'**
+  String get machineAddedMessage;
+
+  /// No description provided for @machineAddedOpenFromList.
+  ///
+  /// In en, this message translates to:
+  /// **'Machine added. Open it from the list to fill in its certificate.'**
+  String get machineAddedOpenFromList;
+
+  /// No description provided for @machineDetailsSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Machine details saved.'**
+  String get machineDetailsSaved;
+
+  /// No description provided for @machineRemovedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Machine removed.'**
+  String get machineRemovedMessage;
+
+  /// No description provided for @machineRemoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this machine?'**
+  String get machineRemoveTitle;
+
+  /// No description provided for @machineRemoveMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} will be taken out of this job.'**
+  String machineRemoveMessage(String name);
+
+  /// No description provided for @machineAlreadyInJob.
+  ///
+  /// In en, this message translates to:
+  /// **'This machine is already in the job'**
+  String get machineAlreadyInJob;
+
+  /// No description provided for @machineChangeForbidden.
+  ///
+  /// In en, this message translates to:
+  /// **'You can\'t change the machines of this job.'**
+  String get machineChangeForbidden;
+
+  /// No description provided for @machineChangeNoAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'No answer from the server. Your change may have been saved: check the list before trying again.'**
+  String get machineChangeNoAnswer;
 }
 
 class _AppLocalizationsDelegate

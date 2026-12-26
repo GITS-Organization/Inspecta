@@ -5,7 +5,10 @@ import 'package:inspecta/features/machines/data/repositories/machines_repository
 import 'package:inspecta/features/machines/domain/entities/certificate_incomplete_failure.dart';
 import 'package:inspecta/features/machines/domain/entities/job_machines.dart';
 import 'package:inspecta/features/machines/domain/repositories/machines_repository.dart';
+import 'package:inspecta/features/machines/domain/usecases/add_job_machine.dart';
+import 'package:inspecta/features/machines/domain/usecases/edit_machine_details.dart';
 import 'package:inspecta/features/machines/domain/usecases/get_job_machines.dart';
+import 'package:inspecta/features/machines/domain/usecases/remove_job_machine.dart';
 import 'package:inspecta/features/machines/domain/usecases/start_job_inspection.dart';
 import 'package:inspecta/features/machines/domain/usecases/submit_all_machines.dart';
 import 'package:inspecta/features/machines/presentation/bloc/job_machines_cubit.dart';
@@ -61,6 +64,9 @@ JobMachinesCubit _cubit(_Repo repo) => JobMachinesCubit(
   getMachines: GetJobMachines(repo),
   startInspection: StartJobInspection(repo),
   submitAll: SubmitAllMachines(repo),
+  addMachine: AddJobMachine(repo),
+  editDetails: EditMachineDetails(repo),
+  removeMachine: RemoveJobMachine(repo),
 );
 
 void main() {

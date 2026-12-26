@@ -50,6 +50,14 @@ class MachineSummary extends Equatable {
   /// soon the next examination is suggested (equipment: a year, others: six
   /// months).
   final String? kind;
+
+  /// A gear is counted: it has a quantity, and its serial numbers are typed in
+  /// its certificate.
+  final bool isGear;
+
+  /// Where the machine stands on the site. Null as well when the API leaves it
+  /// out of the list.
+  final String? location;
   final String? templateName;
   final String? manufacturer;
   final String? capacity;
@@ -76,6 +84,8 @@ class MachineSummary extends Equatable {
     this.canReview = false,
     this.type,
     this.kind,
+    this.isGear = false,
+    this.location,
     this.templateName,
     this.manufacturer,
     this.capacity,
@@ -102,6 +112,8 @@ class MachineSummary extends Equatable {
     canReview,
     type,
     kind,
+    isGear,
+    location,
     templateName,
     manufacturer,
     capacity,

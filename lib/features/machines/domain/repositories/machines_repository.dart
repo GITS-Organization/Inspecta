@@ -1,13 +1,41 @@
 import 'dart:typed_data';
 
+import '../../../clients/domain/entities/client.dart';
 import '../entities/delivery.dart';
 import '../entities/job_machines.dart';
+import '../entities/machine_details.dart';
 import '../entities/machine_form.dart';
+import '../entities/machine_type.dart';
 
-/// Methods throw [RequestsFailure] on expected errors.
+/// Methods throw [RequestsFailure] on expected errors, unless they say
+/// otherwise.
 abstract interface class MachinesRepository {
   /// The machines to inspect on a job, with their certificate progress.
   Future<JobMachines> getMachines(String requestId);
+
+  /// The client's registered machines that are not in the job yet.
+  Future<List<ClientMachine>> getAvailableMachines(String requestId);
+
+  /// The kinds of machine the catalogue knows.
+  Future<List<MachineType>> getMachineTypes();
+
+  /// Adds one of the client's registered machines to the job. Like the three
+  /// changes below, it answers the job's whole list as it now stands and throws
+  /// a [MachineChangeFailure].
+  Future<JobMachines> addRegisteredMachine(String requestId, String equipmentId);
+
+  /// Adds a new machine to the job by its details.
+  Future<JobMachines> addNewMachine(String requestId, MachineDetails details);
+
+  /// Replaces the details of a machine of the job with [details]: what is null
+  /// in them is cleared.
+  Future<JobMachines> editMachineDetails(String requestId, String requestItemId, MachineDetails details);
+
+  /// Takes a machine out of the job; only before its certificate is started.
+  Future<JobMachines> removeMachine(String requestId, String requestItemId);
+
+  /// The details of [machine] to correct, with what the job's list leaves out.
+  Future<EditableMachineDetails> getMachineDetails(String requestId, MachineSummary machine);
 
   /// One machine's whole form in one call.
   Future<MachineForm> getMachineForm(String requestId, String requestItemId);

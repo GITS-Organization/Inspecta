@@ -14,6 +14,45 @@ abstract class MachinesApiClientServices {
   @GET('${ApiUrls.quotationQueue}/{requestId}/machines')
   Future<dynamic> getMachines(@Path('requestId') String requestId);
 
+  /// Adds a machine found on site: a registered one of the client
+  /// (`equipmentId`) or a new one by its details. Answers (201) with the
+  /// whole list, as [getMachines].
+  @POST('${ApiUrls.quotationQueue}/{requestId}/machines')
+  Future<dynamic> addMachine(
+    @Path('requestId') String requestId,
+    @Body() Map<String, dynamic> body,
+  );
+
+  /// The client's registered machines that are not in the job yet.
+  @GET('${ApiUrls.quotationQueue}/{requestId}/available-machines')
+  Future<dynamic> getAvailableMachines(@Path('requestId') String requestId);
+
+  /// The kinds of machine the catalogue knows.
+  @GET(ApiUrls.machineTypes)
+  Future<dynamic> getMachineTypes();
+
+  /// The job's request; its `items` are the job's machines, by the same ids,
+  /// with the details the machine list leaves out (the location).
+  @GET('${ApiUrls.requests}/{requestId}')
+  Future<dynamic> getRequest(@Path('requestId') String requestId);
+
+  /// Corrects a machine's details. A field left out is cleared. Answers with
+  /// the whole list.
+  @PUT('${ApiUrls.quotationQueue}/{requestId}/machines/{requestItemId}/details')
+  Future<dynamic> editMachineDetails(
+    @Path('requestId') String requestId,
+    @Path('requestItemId') String requestItemId,
+    @Body() Map<String, dynamic> body,
+  );
+
+  /// Takes a machine out of the job, before its certificate is started.
+  /// Answers with the whole list.
+  @DELETE('${ApiUrls.quotationQueue}/{requestId}/machines/{requestItemId}')
+  Future<dynamic> removeMachine(
+    @Path('requestId') String requestId,
+    @Path('requestItemId') String requestItemId,
+  );
+
   /// One machine's whole form: header, technical fields, checklist and what
   /// was saved so far.
   @GET('${ApiUrls.quotationQueue}/{requestId}/machines/{requestItemId}')

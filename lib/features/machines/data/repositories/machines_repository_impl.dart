@@ -5,12 +5,16 @@ import 'package:dio/dio.dart';
 
 import '../../../../core/base/safe_request_handler.dart';
 import '../../../../core/error/api_error_handler.dart';
+import '../../../clients/domain/entities/client.dart';
 import '../../../requests/domain/entities/requests_failure.dart';
 import '../../domain/entities/certificate_incomplete_failure.dart';
 import '../../domain/entities/delivery.dart';
 import '../../domain/entities/delivery_failure.dart';
 import '../../domain/entities/job_machines.dart';
+import '../../domain/entities/machine_change_failure.dart';
+import '../../domain/entities/machine_details.dart';
 import '../../domain/entities/machine_form.dart';
+import '../../domain/entities/machine_type.dart';
 import '../../domain/repositories/machines_repository.dart';
 import '../datasources/machines_api_client_services.dart';
 import '../models/machine_bodies.dart';
@@ -31,6 +35,103 @@ class MachinesRepositoryImpl implements MachinesRepository {
       ),
     );
     return result.fold((data) => data, (f) => throw _mapError(f));
+  }
+
+  @override
+  Future<List<ClientMachine>> getAvailableMachines(String requestId) async {
+    final result = await _safeApi(
+      () async => MachinesParser.availableMachines(await _api.getAvailableMachines(requestId)),
+    );
+    return result.fold((data) => data, (f) => throw _mapError(f));
+  }
+
+  @override
+  Future<List<MachineType>> getMachineTypes() async {
+    final result = await _safeApi(() async => MachinesParser.machineTypes(await _api.getMachineTypes()));
+    return result.fold((data) => data, (f) => throw _mapError(f));
+  }
+
+  @override
+  Future<JobMachines> addRegisteredMachine(String requestId, String equipmentId) =>
+      _change(() => _api.addMachine(requestId, {'equipmentId': equipmentId}));
+
+  @override
+  Future<JobMachines> addNewMachine(String requestId, MachineDetails details) =>
+      _change(() => _api.addMachine(requestId, NewMachineBody(details).toJson()));
+
+  @override
+  Future<JobMachines> editMachineDetails(String requestId, String requestItemId, MachineDetails details) =>
+      _change(() => _api.editMachineDetails(requestId, requestItemId, EditMachineBody(details).toJson()));
+
+  @override
+  Future<JobMachines> removeMachine(String requestId, String requestItemId) =>
+      _change(() => _api.removeMachine(requestId, requestItemId));
+
+  /// Sends a change of the job's machines, which answers with the whole list.
+  Future<JobMachines> _change(Future<dynamic> Function() request) async {
+    final result = await _safeApi(
+      () async => MachinesParser.jobMachines(await request() as Map<String, dynamic>),
+      mapError: _changeFailureOf,
+    );
+    return result.fold((data) => data, (f) => throw f is MachineChangeFailure ? f : _changeFailureFrom(f));
+  }
+
+  /// A refused change, told by its status and the body's `code`, with the API's
+  /// own `detail`. Null when the server never answered.
+  static MachineChangeFailure? _changeFailureOf(Object error) {
+    if (error is! DioException || error.response == null) return null;
+    final data = error.response?.data;
+    final detail = data is Map && data['detail'] is String ? (data['detail'] as String).trim() : '';
+    final code = switch ((error.response?.statusCode, data is Map ? data['code'] : null)) {
+      (400, _) => MachineChangeFailureCode.badRequest,
+      (401 || 403, _) => MachineChangeFailureCode.permissionDenied,
+      (409, 'machine_already_in_job') => MachineChangeFailureCode.alreadyInJob,
+      (409, 'certificate_locked') => MachineChangeFailureCode.certificateLocked,
+      (409, 'machine_already_started') => MachineChangeFailureCode.alreadyStarted,
+      (409, 'job_not_open') => MachineChangeFailureCode.jobNotOpen,
+      (409, 'conflict') => MachineChangeFailureCode.conflict,
+      (409, _) => MachineChangeFailureCode.refused,
+      _ => MachineChangeFailureCode.unknown,
+    };
+    return MachineChangeFailure(code, detail: detail.isEmpty ? null : detail);
+  }
+
+  static MachineChangeFailure _changeFailureFrom(Object error) => MachineChangeFailure(
+    ApiErrorHandler.classify(error) == ApiErrorKind.network
+        ? MachineChangeFailureCode.network
+        : MachineChangeFailureCode.unknown,
+  );
+
+  @override
+  Future<EditableMachineDetails> getMachineDetails(String requestId, MachineSummary machine) async {
+    final result = await _safeApi(
+      () async => MachinesParser.requestItem(
+        await _api.getRequest(requestId) as Map<String, dynamic>,
+        machine.requestItemId,
+      ),
+    );
+    final item = result.fold((data) => data, (f) {
+      final failure = _mapError(f);
+      // Trying again can help here. Otherwise (the user may not read the
+      // request) carry on with what the list says.
+      if (failure.code == RequestsFailureCode.network) throw failure;
+      return null;
+    });
+    final location = item?.location ?? machine.location;
+    return EditableMachineDetails(
+      MachineDetails(
+        name: machine.name,
+        quantity: machine.quantity < 1 ? 1 : machine.quantity,
+        serialNumber: machine.serialNumber,
+        capacity: machine.capacity,
+        manufacturer: machine.manufacturer,
+        model: machine.model,
+        location: location,
+        type: item == null ? machine.type : item.type,
+        issueDescription: item?.issueDescription,
+      ),
+      locationKnown: item != null || location != null,
+    );
   }
 
   @override

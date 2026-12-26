@@ -2801,4 +2801,122 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get deliveryErrorEmailTooLarge =>
       'البريد كبير جدًا مع هذه التقارير. لم يُرسل شيء. ألغِ تحديد بعض التقارير وأرسل مرة أخرى.';
+
+  @override
+  String get addMachineAction => 'إضافة ماكينة';
+
+  @override
+  String get machinesNoneYetTitle => 'لا توجد ماكينات بعد';
+
+  @override
+  String get machinesNoneYetMessage => 'أضف الماكينات التي تجدها في الموقع.';
+
+  @override
+  String get addMachineClientTab => 'ماكينات العميل';
+
+  @override
+  String get addMachineNewTab => 'ماكينة جديدة';
+
+  @override
+  String get availableMachinesSearchHint =>
+      'ابحث بالاسم أو الرقم التسلسلي أو الطراز';
+
+  @override
+  String get availableMachinesEmptyTitle => 'لا توجد ماكينات للاختيار منها';
+
+  @override
+  String get availableMachinesEmptyMessage =>
+      'لا توجد ماكينات مسجلة لهذا العميل، أو أنها كلها موجودة في المهمة بالفعل.';
+
+  @override
+  String get availableMachinesNoMatch => 'لا توجد ماكينة تطابق بحثك';
+
+  @override
+  String get availableMachinesError => 'تعذّر تحميل ماكينات العميل.';
+
+  @override
+  String get addMachineChooseAction => 'إضافة';
+
+  @override
+  String get machineTypeLabel => 'النوع';
+
+  @override
+  String get machineTypeHint => 'اختر النوع';
+
+  @override
+  String get machineTypeSearchHint => 'ابحث في الأنواع';
+
+  @override
+  String get machineTypeNoMatch => 'لا يوجد نوع يطابق بحثك.';
+
+  @override
+  String get machineTypeRequired => 'اختر النوع.';
+
+  @override
+  String get machineSerialNumberLabel => 'الرقم التسلسلي';
+
+  @override
+  String get machineNoSerialCheck => 'لا يوجد رقم تسلسلي على الماكينة';
+
+  @override
+  String get machineSerialRequired =>
+      'أدخل الرقم التسلسلي، أو حدّد المربع أدناه إن لم يوجد.';
+
+  @override
+  String get machineSerialNoDigit =>
+      'الرقم التسلسلي يحتوي على رقم واحد على الأقل. إن لم يوجد، حدّد المربع أدناه.';
+
+  @override
+  String get machineGearHint => 'اكتب أرقامها التسلسلية في شهادتها.';
+
+  @override
+  String machineQuantityInvalid(int max) {
+    return 'أدخل كمية من 1 إلى $max.';
+  }
+
+  @override
+  String get machineSwlLabel => 'حمل التشغيل الآمن (SWL)';
+
+  @override
+  String optionalFieldLabel(String label) {
+    return '$label (اختياري)';
+  }
+
+  @override
+  String get machineLocationUnknown =>
+      'تعذّرت قراءة الموقع المحفوظ. أدخله مرة أخرى، وإلا فسيُمسح عند الحفظ.';
+
+  @override
+  String get machineDetailsLoadError => 'تعذّر تحميل تفاصيل هذه الماكينة.';
+
+  @override
+  String get machineAddedMessage => 'تمت إضافة الماكينة.';
+
+  @override
+  String get machineAddedOpenFromList =>
+      'تمت إضافة الماكينة. افتحها من القائمة لتعبئة شهادتها.';
+
+  @override
+  String get machineDetailsSaved => 'تم حفظ تفاصيل الماكينة.';
+
+  @override
+  String get machineRemovedMessage => 'تمت إزالة الماكينة.';
+
+  @override
+  String get machineRemoveTitle => 'إزالة هذه الماكينة؟';
+
+  @override
+  String machineRemoveMessage(String name) {
+    return 'ستتم إزالة $name من هذه المهمة.';
+  }
+
+  @override
+  String get machineAlreadyInJob => 'هذه الماكينة موجودة في المهمة بالفعل';
+
+  @override
+  String get machineChangeForbidden => 'لا يمكنك تغيير ماكينات هذه المهمة.';
+
+  @override
+  String get machineChangeNoAnswer =>
+      'لم يصل رد من الخادم. ربما تم حفظ التغيير: تحقق من القائمة قبل المحاولة مرة أخرى.';
 }

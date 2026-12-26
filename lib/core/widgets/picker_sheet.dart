@@ -193,7 +193,10 @@ class _PickerSheetState<T> extends State<PickerSheet<T>> {
                             : const Divider(height: 1, color: AppColours.borderSubtle),
                         itemBuilder: (context, index) {
                           if (loading) {
-                            return const ListTile(title: Text('Client name here'), subtitle: Text('Details line'));
+                            return const Material(
+                              type: MaterialType.transparency,
+                              child: ListTile(title: Text('Client name here'), subtitle: Text('Details line')),
+                            );
                           }
                           final item = visible[index];
                           final subtitle = widget.subtitleOf?.call(item);
@@ -206,17 +209,21 @@ class _PickerSheetState<T> extends State<PickerSheet<T>> {
                               onTap: () => Navigator.of(context).pop(item),
                             );
                           }
-                          return ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              widget.titleOf(item),
-                              style: AppTextStyles.cardTitle.copyWith(fontSize: 15),
-                              overflow: TextOverflow.ellipsis,
+                          // The sheet's own colour would hide the row's ink.
+                          return Material(
+                            type: MaterialType.transparency,
+                            child: ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(
+                                widget.titleOf(item),
+                                style: AppTextStyles.cardTitle.copyWith(fontSize: 15),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: subtitle == null || subtitle.isEmpty
+                                  ? null
+                                  : Text(subtitle, style: AppTextStyles.caption, overflow: TextOverflow.ellipsis),
+                              onTap: () => Navigator.of(context).pop(item),
                             ),
-                            subtitle: subtitle == null || subtitle.isEmpty
-                                ? null
-                                : Text(subtitle, style: AppTextStyles.caption, overflow: TextOverflow.ellipsis),
-                            onTap: () => Navigator.of(context).pop(item),
                           );
                         },
                       ),

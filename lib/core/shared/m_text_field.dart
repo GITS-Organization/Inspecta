@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../consts/app_colors.dart';
 import '../consts/app_text_styles.dart';
@@ -20,6 +21,7 @@ class MTextField extends StatefulWidget {
   final TextInputType keyboardType;
   final TextInputAction? textInputAction;
   final Iterable<String>? autofillHints;
+  final List<TextInputFormatter>? inputFormatters;
   final String? label;
   final String? hintText;
   final IconData? prefixIcon;
@@ -44,6 +46,7 @@ class MTextField extends StatefulWidget {
     this.keyboardType = TextInputType.text,
     this.textInputAction,
     this.autofillHints,
+    this.inputFormatters,
     this.label,
     this.hintText,
     this.prefixIcon,
@@ -129,6 +132,7 @@ class _MTextFieldState extends State<MTextField> {
               keyboardType: widget.keyboardType,
               textInputAction: widget.textInputAction,
               autofillHints: widget.autofillHints,
+              inputFormatters: widget.inputFormatters,
               textAlignVertical: TextAlignVertical.center,
               cursorColor: glass ? Colors.white : AppColours.primaryColor,
               style: AppTextStyles.input.copyWith(color: textColor),

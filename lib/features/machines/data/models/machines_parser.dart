@@ -1,7 +1,9 @@
+import '../../../clients/domain/entities/client.dart';
 import '../../domain/entities/delivery.dart';
 import '../../domain/entities/job_machines.dart';
 import '../../domain/entities/machine_form.dart';
 import '../../domain/entities/machine_status.dart';
+import '../../domain/entities/machine_type.dart';
 
 /// Reads the machines API's JSON into entities. Every field is optional on
 /// the wire, so each reads defensively.
@@ -158,6 +160,8 @@ class MachinesParser {
           canReview: _bool(machine['canReview']),
           type: _nullableString(machine['type']),
           kind: _nullableString(machine['kind']) ?? _nullableString(machine['itemType']),
+          isGear: machine['isGear'] is bool ? machine['isGear'] as bool : machine['kind'] == 'gear',
+          location: _nullableString(machine['location']),
           templateName: _nullableString(machine['templateName']),
           manufacturer: _nullableString(machine['manufacturer']),
           capacity: _nullableString(machine['capacity']),
@@ -209,6 +213,46 @@ class MachinesParser {
       reportCount: _int(json['reportCount']),
       canUploadReports: _bool(json['canUploadReports']),
     );
+  }
+
+  /// The client's machines that are not in the job yet, as `GET /equipment`
+  /// lists them.
+  static List<ClientMachine> availableMachines(Object? json) => [
+    for (final machine in _maps(json))
+      if (_nullableString(machine['id']) case final id?)
+        ClientMachine(
+          id: id,
+          name: _string(machine['name']),
+          category: _nullableString(machine['category']),
+          manufacturer: _nullableString(machine['manufacturer']),
+          model: _nullableString(machine['model']),
+          serialNumber: _nullableString(machine['serialNumber']),
+          capacity: _nullableString(machine['capacity']),
+        ),
+  ];
+
+  static List<MachineType> machineTypes(Object? json) => [
+    for (final type in _maps(json))
+      if (_nullableString(type['name']) case final name?)
+        MachineType(name: name, aliases: _strings(type['aliases']), isGear: _bool(type['isGear'])),
+  ];
+
+  /// What the machine list leaves out of one machine, from the job's request
+  /// ([json], as `GET /requests/{id}` answers). Null when the machine isn't
+  /// among its items.
+  static ({String? type, String? location, String? issueDescription})? requestItem(
+    Map<String, dynamic> json,
+    String requestItemId,
+  ) {
+    for (final item in _maps(json['items'])) {
+      if (item['id'] != requestItemId) continue;
+      return (
+        type: _nullableString(item['type']),
+        location: _nullableString(item['location']),
+        issueDescription: _nullableString(item['issueDescription']),
+      );
+    }
+    return null;
   }
 
   static MachineForm machineForm(Map<String, dynamic> json) {

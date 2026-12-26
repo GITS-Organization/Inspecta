@@ -2810,4 +2810,124 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get deliveryErrorEmailTooLarge =>
       'The email is too large with these reports. Nothing was sent. Untick some reports and send again.';
+
+  @override
+  String get addMachineAction => 'Add machine';
+
+  @override
+  String get machinesNoneYetTitle => 'No machines yet';
+
+  @override
+  String get machinesNoneYetMessage => 'Add the machines you find on site.';
+
+  @override
+  String get addMachineClientTab => 'The client\'s machines';
+
+  @override
+  String get addMachineNewTab => 'A new machine';
+
+  @override
+  String get availableMachinesSearchHint =>
+      'Search name, serial number or model';
+
+  @override
+  String get availableMachinesEmptyTitle => 'No machines to choose from';
+
+  @override
+  String get availableMachinesEmptyMessage =>
+      'None is registered for this client, or they are all in the job already.';
+
+  @override
+  String get availableMachinesNoMatch => 'No machine matches your search';
+
+  @override
+  String get availableMachinesError => 'Couldn\'t load the client\'s machines.';
+
+  @override
+  String get addMachineChooseAction => 'Add';
+
+  @override
+  String get machineTypeLabel => 'Type';
+
+  @override
+  String get machineTypeHint => 'Choose the type';
+
+  @override
+  String get machineTypeSearchHint => 'Search types';
+
+  @override
+  String get machineTypeNoMatch => 'No type matches your search.';
+
+  @override
+  String get machineTypeRequired => 'Choose the type.';
+
+  @override
+  String get machineSerialNumberLabel => 'Serial number';
+
+  @override
+  String get machineNoSerialCheck => 'No serial number on the machine';
+
+  @override
+  String get machineSerialRequired =>
+      'Enter the serial number, or tick the box below if there is none.';
+
+  @override
+  String get machineSerialNoDigit =>
+      'A serial number has at least one digit. If there is none, tick the box below.';
+
+  @override
+  String get machineGearHint => 'Type its serial numbers in its certificate.';
+
+  @override
+  String machineQuantityInvalid(int max) {
+    return 'Enter a quantity from 1 to $max.';
+  }
+
+  @override
+  String get machineSwlLabel => 'SWL';
+
+  @override
+  String optionalFieldLabel(String label) {
+    return '$label (optional)';
+  }
+
+  @override
+  String get machineLocationUnknown =>
+      'The saved location couldn\'t be read. Enter it again, or it will be cleared when you save.';
+
+  @override
+  String get machineDetailsLoadError =>
+      'Couldn\'t load this machine\'s details.';
+
+  @override
+  String get machineAddedMessage => 'Machine added.';
+
+  @override
+  String get machineAddedOpenFromList =>
+      'Machine added. Open it from the list to fill in its certificate.';
+
+  @override
+  String get machineDetailsSaved => 'Machine details saved.';
+
+  @override
+  String get machineRemovedMessage => 'Machine removed.';
+
+  @override
+  String get machineRemoveTitle => 'Remove this machine?';
+
+  @override
+  String machineRemoveMessage(String name) {
+    return '$name will be taken out of this job.';
+  }
+
+  @override
+  String get machineAlreadyInJob => 'This machine is already in the job';
+
+  @override
+  String get machineChangeForbidden =>
+      'You can\'t change the machines of this job.';
+
+  @override
+  String get machineChangeNoAnswer =>
+      'No answer from the server. Your change may have been saved: check the list before trying again.';
 }

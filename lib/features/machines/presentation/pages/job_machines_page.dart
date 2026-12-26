@@ -32,8 +32,10 @@ import '../../domain/entities/job_machines.dart';
 import '../../domain/entities/machine_status.dart';
 import '../../domain/usecases/get_machine_pdf.dart';
 import '../bloc/job_machines_cubit.dart';
+import '../widgets/machine_change_labels.dart';
 import '../widgets/machine_widgets.dart';
-
+import 'add_machine_page.dart';
+import 'edit_machine_page.dart';
 
 /// What the skeleton cards are drawn from; only its shape matters.
 const _placeholder = MachineSummary(
@@ -151,10 +153,62 @@ class _Body extends StatelessWidget {
   static bool _isLocked(JobMachines job, MachineSummary machine) =>
       job.canStartInspection && machine.status == MachineStatus.notStarted;
 
+  /// The inspector adds what they find on site, on any job, from the start of
+  /// the inspection until the job is submitted — and again once it is returned.
+  bool _canAdd(JobMachines job) =>
+      inspectorLook &&
+      !pdfOnly &&
+      (job.requestStatus == JobStatus.inProgress.value || job.requestStatus == JobStatus.certificateReturned.value);
+
+  Future<void> _add(BuildContext context) async {
+    final added = await AddMachinePage.open(
+      context,
+      jobMachines: context.read<JobMachinesCubit>(),
+      clientName: request.clientName.isEmpty ? request.id : request.clientName,
+    );
+    // Straight on to its certificate.
+    if (added != null && context.mounted) await _open(context, added);
+  }
+
+  Future<void> _remove(BuildContext context, MachineSummary machine) async {
+    final t = AppLocalizations.of(context)!;
+    final cubit = context.read<JobMachinesCubit>();
+    final confirmed = await showAdaptiveDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog.adaptive(
+        title: Text(t.machineRemoveTitle),
+        content: Text(t.machineRemoveMessage(machine.name)),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(t.cancel)),
+          TextButton(onPressed: () => Navigator.of(context).pop(true), child: Text(t.removeItemAction)),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final outcome = await cubit.remove(machine.requestItemId);
+    if (outcome.done) {
+      MToast.showSuccess(message: t.machineRemovedMessage);
+    } else if (outcome.failure != null) {
+      MToast.showError(message: outcome.failure!.text(t));
+    }
+  }
+
+  /// "Edit details" and "Remove" on a machine the user may change; removing
+  /// only while its certificate wasn't started.
+  Widget? _changeActions(BuildContext context, JobMachinesState state, MachineSummary machine) {
+    if (pdfOnly || !machine.canEdit) return null;
+    return MachineChangeActions(
+      enabled: !state.isChanging,
+      busy: state.changingId == machine.requestItemId,
+      onEdit: () => EditMachinePage.open(context, jobMachines: context.read<JobMachinesCubit>(), machine: machine),
+      onRemove: machine.status == MachineStatus.notStarted ? () => _remove(context, machine) : null,
+    );
+  }
+
   /// One machine's card: the inspector's ticket, or the standard card for the
   /// other roles. Tapping it opens the form (or the PDF, with [pdfOnly]); while
   /// the inspection hasn't started it only says to start first.
-  Widget _card(BuildContext context, JobMachines job, MachineSummary machine) {
+  Widget _card(BuildContext context, JobMachinesState state, JobMachines job, MachineSummary machine) {
     final t = AppLocalizations.of(context)!;
     final locked = _isLocked(job, machine);
     void onTap() {
@@ -169,8 +223,16 @@ class _Body extends StatelessWidget {
 
     final VoidCallback? onViewPdf = pdfOnly ? () => _viewPdf(context, machine) : null;
 
+    final changeActions = _changeActions(context, state, machine);
+
     if (!inspectorLook) {
-      return MachineCard(machine: machine, locked: locked, onTap: onTap, onViewPdf: onViewPdf);
+      return MachineCard(
+        machine: machine,
+        locked: locked,
+        onTap: onTap,
+        onViewPdf: onViewPdf,
+        changeActions: changeActions,
+      );
     }
     return InspectorMachineTicket(
       key: ValueKey(machine.requestItemId),
@@ -178,6 +240,7 @@ class _Body extends StatelessWidget {
       locked: locked,
       onTap: onTap,
       onViewPdf: onViewPdf,
+      changeActions: changeActions,
     );
   }
 
@@ -284,10 +347,19 @@ class _Body extends StatelessWidget {
                       const SizedBox(height: 12),
                     ],
                     if (job.machines.isEmpty)
-                      SizedBox(height: 320, child: EmptyState(title: t.machinesEmpty))
-                    else
+                      SizedBox(
+                        height: 320,
+                        child: _canAdd(job)
+                            ? EmptyState(title: t.machinesNoneYetTitle, message: t.machinesNoneYetMessage)
+                            : EmptyState(title: t.machinesEmpty),
+                      ),
+                    if (_canAdd(job)) ...[
+                      _AddMachineButton(onPressed: state.isChanging ? null : () => _add(context)),
+                      SizedBox(height: inspectorLook ? 14 : 12),
+                    ],
+                    if (job.machines.isNotEmpty)
                       for (final machine in job.machines) ...[
-                        _card(context, job, machine),
+                        _card(context, state, job, machine),
                         SizedBox(height: inspectorLook ? 14 : 12),
                       ],
                     // The report files attached to the job: shown when there
@@ -361,6 +433,33 @@ class _Body extends StatelessWidget {
       },
     );
   }
+}
+
+/// "Add machine", above the job's machines: with many of them, below would be
+/// out of sight.
+class _AddMachineButton extends StatelessWidget {
+  final VoidCallback? onPressed;
+
+  const _AddMachineButton({required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    onPressed: onPressed,
+    icon: const Icon(Icons.add_rounded, size: 20),
+    label: Text(
+      AppLocalizations.of(context)!.addMachineAction,
+      style: AppTextStyles.buttonLabel.copyWith(
+        color: onPressed == null ? AppColours.inkMuted : AppColours.primaryColor,
+      ),
+    ),
+    style: OutlinedButton.styleFrom(
+      minimumSize: const Size.fromHeight(50),
+      foregroundColor: AppColours.primaryColor,
+      backgroundColor: Colors.white,
+      side: const BorderSide(color: AppColours.border),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    ),
+  );
 }
 
 /// What the inspector does, in order, before any checklist: start the
