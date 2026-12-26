@@ -614,6 +614,12 @@ public sealed class QuotationTests
             Calls++;
             return Task.CompletedTask;
         }
+
+        public Task RegisterMachinesAsync(InspectionRequest request, IReadOnlyCollection<RequestItem> machines, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task UpdateMachineAsync(InspectionRequest request, RequestItem machine, MachineDetails before, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task WithdrawMachineAsync(RequestItem machine, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     [Fact]

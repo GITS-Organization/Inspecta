@@ -8,6 +8,13 @@ public sealed class RequestItem
     public Guid RequestId { get; private set; }
     public InspectionRequest? Request { get; private set; }
     public Guid? EquipmentId { get; private set; }
+
+    /// <summary>
+    /// True when the client's record was made from this very line: it then carries the line's id. Only such a record is taken back when the
+    /// line is removed; one the line was only linked to stays.
+    /// </summary>
+    public bool MadeItsRecord => EquipmentId == Id;
+
     public string Name { get; private set; } = string.Empty;
     public string? Type { get; private set; }
     public string? Category { get; private set; }

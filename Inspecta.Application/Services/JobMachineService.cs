@@ -38,7 +38,8 @@ public sealed class JobMachineService(
             var owners = await catalog.GetEquipmentOwnersAsync([equipmentId], cancellationToken);
             if (!owners.TryGetValue(equipmentId, out var owner) || owner != clientId)
                 throw new ArgumentException("The selected machine does not belong to the client of this job.");
-            var registered = (await catalog.ListClientEquipmentAsync(clientId, cancellationToken)).Single(value => value.Id == equipmentId);
+            var registered = (await catalog.ListClientEquipmentAsync(clientId, cancellationToken)).SingleOrDefault(value => value.Id == equipmentId)
+                ?? throw new ArgumentException("The selected machine is archived. Choose another machine.");
             item = RequestItem.Create(
                 registered.Name, GearRules.QuantityFor(registered.Name, machine.Quantity), registered.Id, machine.Type, machine.Capacity ?? registered.Capacity,
                 machine.SerialNumber ?? GearRules.SerialFor(registered.Name, registered.SerialNumber), registered.Category, registered.Manufacturer, registered.Model,
@@ -47,6 +48,7 @@ public sealed class JobMachineService(
         else
         {
             if (string.IsNullOrWhiteSpace(machine.Name)) throw new ArgumentException("Give the machine's name or pick a registered machine.");
+            CertificateTemplateCatalog.EnsureKnown(machine.Name);
             item = RequestItem.Create(
                 machine.Name, GearRules.QuantityFor(machine.Name, machine.Quantity), null, machine.Type, machine.Capacity, machine.SerialNumber, null,
                 machine.Manufacturer, machine.Model, null, machine.Location, machine.IssueDescription);
@@ -63,14 +65,19 @@ public sealed class JobMachineService(
     {
         var request = await LoadAsync(requestId, actorId, role, tracking: true, cancellationToken);
         EnsureAllowed(request, actorId, role);
-        if (request.Items.All(item => item.Id != requestItemId)) throw new KeyNotFoundException("Machine was not found.");
+        var current = request.Items.SingleOrDefault(item => item.Id == requestItemId) ?? throw new KeyNotFoundException("Machine was not found.");
         var certificate = await certificateRepository.GetByRequestItemIdAsync(requestId, requestItemId, tracking: false, cancellationToken);
         if (MachineInspectionService.StatusOf(certificate) is MachineStatus.Submitted or MachineStatus.Approved or MachineStatus.Delivered)
             throw new AuthException("certificate_locked", "A submitted certificate cannot be changed; wait for the review or for it to be returned.", 409);
 
+        // A machine that came with a name the list does not have keeps it; a new name is one of the list.
+        if (!string.Equals(current.Name, machine.Name.Trim(), StringComparison.OrdinalIgnoreCase)) CertificateTemplateCatalog.EnsureKnown(machine.Name);
+
+        var before = MachineDetails.Of(current);
         request.EditMachine(
             requestItemId, machine.Name, GearRules.QuantityFor(machine.Name, machine.Quantity), machine.Type, machine.Capacity, machine.SerialNumber,
             machine.Manufacturer, machine.Model, machine.Location, machine.IssueDescription, actorId);
+        await registrar.UpdateMachineAsync(request, current, before, cancellationToken);
         await requestRepository.SaveAsync(request, cancellationToken);
         return await machines.ListMachinesAsync(requestId, actorId, role, cancellationToken);
     }
@@ -127,6 +134,7 @@ public sealed class JobMachineService(
             throw new AuthException("machine_already_started", "This machine's certificate was already started, so it cannot be removed.", 409);
 
         var removed = request.RemoveMachine(requestItemId, actorId);
+        await registrar.WithdrawMachineAsync(removed, cancellationToken);
         await requestRepository.SaveRevisionAsync(request, new RequestItemChanges([], [removed]), cancellationToken);
         return await machines.ListMachinesAsync(requestId, actorId, role, cancellationToken);
     }

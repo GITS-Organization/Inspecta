@@ -304,6 +304,11 @@ public sealed class EquipmentRegistrationTests
         public Task<IReadOnlyList<Item>> ListClientEquipmentAsync(Guid clientId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<Item>>(Equipment.Where(item => item.ClientId == clientId).ToArray());
 
+        public Task<Item?> GetEquipmentAsync(Guid equipmentId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Equipment.FirstOrDefault(item => item.Id == equipmentId));
+
+        public Task<bool> IsLinkedElsewhereAsync(Guid equipmentId, Guid requestItemId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+
         public void Stage(Client client) => StagedClients.Add(client);
 
         public void Stage(Item equipment) => StagedEquipment.Add(equipment);

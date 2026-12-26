@@ -307,6 +307,7 @@ public sealed class MachineInspectionService(
         EnsureTemplateCertificate(certificate);
         if (certificate.SubmittedAt is null || certificate.ReviewedAt is not null)
             throw new AuthException("not_submitted", "Only a submitted certificate can be approved.", 409);
+        certificate.UseEquipment(item.EquipmentId);
 
         var reviewer = await userRepository.GetByIdAsync(actorId, cancellationToken);
         var inspector = await userRepository.GetByIdAsync(certificate.InspectorId, cancellationToken);

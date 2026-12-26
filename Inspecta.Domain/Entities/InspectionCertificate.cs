@@ -260,6 +260,13 @@ public sealed class InspectionCertificate
         return certificate;
     }
 
+    /// <summary>The registered machine this certificate is for: a correction on site may have changed it since the first save.</summary>
+    public void UseEquipment(Guid? equipmentId)
+    {
+        if (IsApproved) throw new InvalidOperationException("An approved certificate stays with the machine it was issued for.");
+        EquipmentId = equipmentId;
+    }
+
     /// <summary>A certificate still being filled follows the catalogue when the form of its machine changes.</summary>
     public void UseTemplate(string templateKey, int templateVersion)
     {

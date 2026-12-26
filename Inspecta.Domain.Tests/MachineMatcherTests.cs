@@ -273,6 +273,10 @@ public sealed class MachineMatcherTests
         public Task<IReadOnlyDictionary<Guid, Guid>> GetEquipmentOwnersAsync(IReadOnlyCollection<Guid> equipmentIds, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyDictionary<Guid, Guid>>(new Dictionary<Guid, Guid>());
 
+        public Task<Item?> GetEquipmentAsync(Guid equipmentId, CancellationToken cancellationToken = default) => Task.FromResult<Item?>(null);
+
+        public Task<bool> IsLinkedElsewhereAsync(Guid equipmentId, Guid requestItemId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+
         public void Stage(Client client) { }
 
         public void Stage(Item equipment) { }

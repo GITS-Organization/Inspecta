@@ -24,6 +24,12 @@ public interface IEquipmentCatalog
         IReadOnlyCollection<Guid> equipmentIds,
         CancellationToken cancellationToken = default);
 
+    /// <summary>A machine by its id, archived ones too, to change it; the change is written by the same save as the request.</summary>
+    Task<Item?> GetEquipmentAsync(Guid equipmentId, CancellationToken cancellationToken = default);
+
+    /// <summary>True when a machine line other than this one, in any job, is linked to the machine.</summary>
+    Task<bool> IsLinkedElsewhereAsync(Guid equipmentId, Guid requestItemId, CancellationToken cancellationToken = default);
+
     /// <summary>The active machines of a client.</summary>
     Task<IReadOnlyList<Item>> ListClientEquipmentAsync(Guid clientId, CancellationToken cancellationToken = default);
 

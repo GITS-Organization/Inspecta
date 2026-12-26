@@ -25,7 +25,7 @@ namespace Inspecta.Domain.Tests;
 /// An assigned job from the inspector's first call to the coordinator handing the certificates over, run against a
 /// real (SQLite) database with the real repositories and the real PDF generator.
 /// </summary>
-public sealed class MachineInspectionTests : IDisposable
+public sealed partial class MachineInspectionTests : IDisposable
 {
     private readonly SqliteConnection connection = new("Data Source=:memory:");
     private readonly DbContextOptions<InspectaDbContext> options;
@@ -1600,7 +1600,7 @@ public sealed class MachineInspectionTests : IDisposable
             qrCodes: new Inspecta.Infrastructure.Services.QrCodeRenderer(), transactions: new EfTransactionRunner(db));
         var catalog = new EfEquipmentCatalog(db);
         return await action(new JobMachineService(
-            new EfRequestRepository(db), new EfCertificateRepository(db), catalog, new RequestEquipmentRegistrar(catalog),
+            new EfRequestRepository(db), new EfCertificateRepository(db), catalog, new RequestEquipmentRegistrar(catalog, createMissing: false),
             new EquipmentService(new EfEquipmentRepository(db)), inspection));
     }
 
@@ -1734,10 +1734,10 @@ public sealed class MachineInspectionTests : IDisposable
             new EfCertificateRepository(db), new EfRequestRepository(db), new EfUserRepository(db), new EfEquipmentRepository(db),
             new EfClientRepository(db), pdfServices.GetRequiredService<IPdfGenerator>(), new EfCertificateFileRepository(db),
             qrCodes: new Inspecta.Infrastructure.Services.QrCodeRenderer(), transactions: new EfTransactionRunner(db));
-        var requests = new InspectionRequestService(new EfRequestRepository(db), new EfUserRepository(db), new RequestEquipmentRegistrar(new EfEquipmentCatalog(db)),
+        var requests = new InspectionRequestService(new EfRequestRepository(db), new EfUserRepository(db), new RequestEquipmentRegistrar(new EfEquipmentCatalog(db), createMissing: false),
             reviewers: new ReviewerService(new EfUserRepository(db), new FakeCompanyRepository(TestCompanies.HeadedBy(manager)), new EfRequestRepository(db)));
         return await action(new DirectCertificationService(
-            requests, new EfRequestRepository(db), new EfClientRepository(db), inspection, new RequestEquipmentRegistrar(new EfEquipmentCatalog(db)),
+            requests, new EfRequestRepository(db), new EfClientRepository(db), inspection, new RequestEquipmentRegistrar(new EfEquipmentCatalog(db), createMissing: false),
             new EquipmentService(new EfEquipmentRepository(db)), new EfQuoteRepository(db), new EfTransactionRunner(db)));
     }
 

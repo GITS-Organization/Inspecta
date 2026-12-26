@@ -39,6 +39,12 @@ public sealed class EfEquipmentCatalog(InspectaDbContext dbContext) : IEquipment
                 .Where(item => equipmentIds.Contains(item.Id))
                 .ToDictionaryAsync(item => item.Id, item => item.ClientId, cancellationToken);
 
+    public Task<Item?> GetEquipmentAsync(Guid equipmentId, CancellationToken cancellationToken = default) =>
+        dbContext.Items.FirstOrDefaultAsync(item => item.Id == equipmentId, cancellationToken);
+
+    public Task<bool> IsLinkedElsewhereAsync(Guid equipmentId, Guid requestItemId, CancellationToken cancellationToken = default) =>
+        dbContext.RequestItems.AnyAsync(line => line.EquipmentId == equipmentId && line.Id != requestItemId, cancellationToken);
+
     public async Task<IReadOnlyList<Item>> ListClientEquipmentAsync(Guid clientId, CancellationToken cancellationToken = default) =>
         await dbContext.Items.IgnoreQueryFilters().AsNoTracking()
             .Where(item => item.ClientId == clientId && item.ArchivedAt == null)

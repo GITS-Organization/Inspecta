@@ -39,6 +39,13 @@ public static class CertificateTemplateCatalog
         return new TemplateMatch(Basic, null);
     }
 
+    /// <summary>Refuses a new machine whose name is not in the list: the type decides the certificate's form and standard, so it is chosen and not typed.</summary>
+    public static void EnsureKnown(string name)
+    {
+        if (Resolve(name).Item is null)
+            throw new ArgumentException($"'{name.Trim()}' is not a known type of machine. Choose the machine from the list.");
+    }
+
     public static string Normalize(string name) =>
         string.Join(' ', name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
 

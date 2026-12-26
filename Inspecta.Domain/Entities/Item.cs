@@ -55,11 +55,12 @@ public sealed class Item
     public IReadOnlyList<ItemChecklistEntry> GetChecklist() => Deserialize<List<ItemChecklistEntry>>(ChecklistJson);
     public IReadOnlyList<ItemAttachment> GetAttachments() => Deserialize<List<ItemAttachment>>(AttachmentsJson);
 
-    public static Item Create(Guid clientId, string name)
+    public static Item Create(Guid clientId, string name, Guid? id = null)
     {
         if (clientId == Guid.Empty) throw new ArgumentException("Client is required.", nameof(clientId));
+        if (id == Guid.Empty) throw new ArgumentException("Item id cannot be empty.", nameof(id));
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Item name is required.", nameof(name));
-        return new Item { Id = Guid.NewGuid(), ClientId = clientId, Name = name.Trim() };
+        return new Item { Id = id ?? Guid.NewGuid(), ClientId = clientId, Name = name.Trim() };
     }
 
     public static Item Register(

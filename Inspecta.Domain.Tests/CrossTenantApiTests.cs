@@ -224,6 +224,34 @@ public sealed class CrossTenantApiTests : IClassFixture<ApiHttpTests.Api>
     }
 
     [Fact]
+    public async Task MachinesOfAnotherCompanysJobCannotBeListedAddedCorrectedOrRemoved()
+    {
+        var coordinator = api.AddUser($"machines-coordinator-{Next()}@example.com", UserRole.Coordinator, api.ManagerA);
+        var inspector = api.AddUser($"machines-inspector-{Next()}@example.com", UserRole.Inspector, api.ManagerA);
+        var client = Client.Create($"{Marker} client {Next()}", managerId: api.ManagerA);
+        var record = Item.Create(client.Id, "Scissor Lift");
+        var line = RequestItem.Create("Scissor Lift", 1, record.Id, serialNumber: $"{Marker}-SL");
+        var request = InspectionRequest.CreateManDay(client.Name, "Cairo", client.Id, api.ManagerA, coordinator.Id, inspector.Id, DateTimeOffset.UtcNow.AddDays(1));
+        request.AddMachine(line, coordinator.Id);
+        api.SeedAs(db =>
+        {
+            db.Clients.Add(client);
+            db.Items.Add(record);
+            db.Requests.Add(request);
+        });
+        var b = await ManagerB();
+        var path = $"/api/v1/quotation-queue/{request.Id}";
+
+        await Denied(await b.GetAsync($"{path}/available-machines"), "GET machines to pick");
+        await Denied(await b.PostAsJsonAsync($"{path}/machines", new { name = "Scissor Lift", serialNumber = "B-1" }), "POST machine");
+        await Denied(await b.PutAsJsonAsync($"{path}/machines/{line.Id}/details", new { name = "Scissor Lift", serialNumber = "B-1" }), "PUT machine");
+        await Denied(await b.DeleteAsync($"{path}/machines/{line.Id}"), "DELETE machine");
+
+        var a = await ManagerA();
+        Assert.Contains($"{Marker}-SL", await a.GetStringAsync($"{path}/machines"));
+    }
+
+    [Fact]
     public async Task TeamMembersOfAnotherTenantAreNotReachable()
     {
         var email = $"{Marker.ToLowerInvariant()}-member-{Next()}@example.com";
