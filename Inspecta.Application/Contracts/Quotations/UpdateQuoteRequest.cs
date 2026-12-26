@@ -68,6 +68,22 @@ public sealed record UpdateQuoteRequest
     /// </summary>
     [MaxLength(100)]
     public string? HeaderTitle { get; init; }
+
+    /// <summary>
+    /// The client's phone printed on the cover of this quotation, one or more lines. The box starts with <c>clientDetails.phone</c> of the
+    /// response. Send it only when the coordinator changed the box: left out, or sent back as the server shows it now, it changes nothing and
+    /// keeps following the client's record. An empty string prints the client's own again. The client's record never changes.
+    /// </summary>
+    [MaxLength(500)]
+    public string? ClientPhone { get; init; }
+
+    /// <summary>The client's email printed on the cover, like <c>clientPhone</c>.</summary>
+    [MaxLength(500)]
+    public string? ClientEmail { get; init; }
+
+    /// <summary>The client's address printed on the cover, like <c>clientPhone</c>.</summary>
+    [MaxLength(500)]
+    public string? ClientAddress { get; init; }
 }
 
 /// <summary>The price of one request item.</summary>

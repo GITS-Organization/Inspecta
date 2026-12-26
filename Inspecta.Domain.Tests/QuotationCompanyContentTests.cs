@@ -64,7 +64,7 @@ public sealed class QuotationCompanyContentTests
         new QuotationContacts(
             ["21 Nakib Sherif Ramzy St, Smouha, Alexandria, Egypt", "522 Hassan Shafiq El-Masry, Al-Narges District, Cairo, Egypt"],
             ["+20 100 091 4066", "+20 109 998 3254"],
-            [], // no fixed addresses: the company adds its own email in its quotation content
+            ["rewan.khattab@integrity-intl.com", "nada.ali@integrity-intl.com"], // asked for by the company in December 2026
             "www.integrity-intl.com"),
         // The cover letter is signed by these two whoever prepared the quotation (their phone and email are entered by the company).
         [
@@ -95,7 +95,7 @@ public sealed class QuotationCompanyContentTests
 
         foreach (var branding in new CompanyBranding?[] { null, Branding(builtInDetails: true) })
         {
-            var model = Model() with { Branding = branding, Company = branding?.ToQuotationProfile() };
+            var model = Model() with { Branding = branding, Company = branding?.ToQuotationProfile(), Content = BuiltInQuotationContent.Instance };
             var company = QuotationEffectiveCompany.Of(model, DefaultCompanyProfile.Instance);
 
             Assert.Equal(JsonSerializer.Serialize(Before.Terms, Json), JsonSerializer.Serialize(company.Terms, Json));

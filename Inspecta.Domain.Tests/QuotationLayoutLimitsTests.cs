@@ -77,11 +77,20 @@ public sealed class QuotationLayoutLimitsTests
         var client = new QuotationClientDetails(Word('1', 40), Word('c', 300) + "@x.co", Word('a', Domain.Entities.Client.MaxAddressLength));
 
         var withBoth = generator.Generate(QuotationCompanyContentTests.Model() with { Content = content, Client = client, HeaderTitle = Word('H', 100), Subject = Word('S', 200) });
+        var manyLines = string.Join('\n', Enumerable.Repeat("+20 100", 40));
+        var typedLines = generator.Generate(QuotationCompanyContentTests.Model() with { Client = new QuotationClientDetails(manyLines, manyLines, manyLines) });
+        var arabic = string.Join(' ', Enumerable.Repeat("المنطقة الصناعية", 40));
+        var arabicCover = generator.Generate(QuotationCompanyContentTests.Model() with
+        {
+            Client = new QuotationClientDetails(arabic, arabic, arabic), ClientName = arabic[..200], ContactName = arabic[..200], Subject = arabic[..Domain.Entities.Quote.MaxSubjectLength], HeaderTitle = "Cranes"
+        });
         var onlyClient = generator.Generate(QuotationCompanyContentTests.Model() with { Client = client });
         var empty = generator.Generate(QuotationCompanyContentTests.Model() with { Content = BuiltInQuotationContent.Instance with { Signatories = [] } });
 
         Assert.Equal(12, PageCount(withBoth.Content));
         Assert.Equal(12, PageCount(onlyClient.Content));
+        Assert.Equal(12, PageCount(typedLines.Content));
+        Assert.Equal(12, PageCount(arabicCover.Content));
         Assert.Equal(12, PageCount(empty.Content)); // no signatories: the coordinator signs, as before
     }
 

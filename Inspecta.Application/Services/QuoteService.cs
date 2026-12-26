@@ -33,9 +33,10 @@ public sealed class QuoteService(
         var canManage = RequestAccess.CanManageQuotes(request, actorId, role);
         var emails = await outboundEmailRepository.ListForRequestAsync(requestId, cancellationToken);
         var replies = await RepliesAsync(requestId, canManage, cancellationToken);
-        return (await quoteRepository.ListForRequestAsync(requestId, cancellationToken))
-            .Select(quote => Map(quote, canManage, emails, quote.IsCurrent ? replies : null))
-            .ToArray();
+        var quotes = new List<QuoteResponse>();
+        foreach (var quote in await quoteRepository.ListForRequestAsync(requestId, cancellationToken))
+            quotes.Add(Map(quote, canManage, emails, await ClientDetailsAsync(quote, request, cancellationToken), quote.IsCurrent ? replies : null));
+        return quotes;
     }
 
     public async Task<IReadOnlyList<QuoteSummaryResponse>> ListVisibleAsync(
@@ -218,7 +219,7 @@ public sealed class QuoteService(
     {
         var request = await LoadRequestAsync(requestId, actorId, role, tracking: false, manage: false, cancellationToken);
         var quote = await LoadQuoteAsync(requestId, quoteId, cancellationToken);
-        return await MapAsync(quote, RequestAccess.CanManageQuotes(request, actorId, role), cancellationToken);
+        return await MapAsync(quote, request, RequestAccess.CanManageQuotes(request, actorId, role), cancellationToken);
     }
 
     // A sent quotation waits for the client in one of these: the first offer, a counter offer, or after the client answered.
@@ -262,7 +263,7 @@ public sealed class QuoteService(
 
         var quote = await BuildNewDraftAsync(request, existingQuotes, previous, createRequest.ValidForDays, actorId, cancellationToken);
         await quoteRepository.AddAsync(quote, cancellationToken);
-        return await MapAsync(quote, canManage: true, cancellationToken);
+        return await MapAsync(quote, request, canManage: true, cancellationToken);
     }
 
     /// <summary>
@@ -284,7 +285,7 @@ public sealed class QuoteService(
         request.DismissClientReply(actorId, current is null ? JobStatus.QuoteSent : SentStatusOf(current));
         await ClearRepliesAsync(request, cancellationToken);
         await quoteRepository.SaveAsync(cancellationToken);
-        return await MapAsync(quote, canManage: true, cancellationToken);
+        return await MapAsync(quote, request, canManage: true, cancellationToken);
     }
 
     /// <summary>
@@ -306,7 +307,7 @@ public sealed class QuoteService(
         request.TransitionTo(JobStatus.QuoteDraft, actorId);
         var quote = await BuildNewDraftAsync(request, existingQuotes, sent, null, actorId, cancellationToken);
         await quoteRepository.AddAsync(quote, cancellationToken);
-        return await MapAsync(quote, canManage: true, cancellationToken);
+        return await MapAsync(quote, request, canManage: true, cancellationToken);
     }
 
     /// <summary>
@@ -324,6 +325,7 @@ public sealed class QuoteService(
         if (request.CoordinatorId != actorId)
             throw new AuthException("forbidden", "Only the coordinator that owns the request can edit it.", 403);
 
+        var clientBefore = request.ClientId;
         var changes = await new RequestDetailsEditor(requestRepository, equipmentRegistrar).ApplyAsync(request, details, cancellationToken);
         var missing = request.GetMissingFields();
 
@@ -346,6 +348,8 @@ public sealed class QuoteService(
         if (draft is not null)
         {
             RefreshDraftItems(draft, request);
+            // What was typed for one client is not printed for another.
+            if (clientBefore is not null && request.ClientId != clientBefore) draft.SetClientDetails(string.Empty, string.Empty, string.Empty);
         }
         else
         {
@@ -359,7 +363,7 @@ public sealed class QuoteService(
         if (draftId is null) await quoteRepository.AddAsync(draft, cancellationToken);
         else await quoteRepository.SaveAsync(cancellationToken);
 
-        return RequestResponseMapper.Map(request) with { Quotation = await MapAsync(draft, canManage: true, cancellationToken) };
+        return RequestResponseMapper.Map(request) with { Quotation = await MapAsync(draft, request, canManage: true, cancellationToken) };
     }
 
     private async Task<Quote> BuildNewDraftAsync(
@@ -406,7 +410,7 @@ public sealed class QuoteService(
         if (previous is not null)
         {
             quote.SetVat(previous.VatPercent);
-            quote.CopyTitlesFrom(previous);
+            quote.CopyCoverFrom(previous);
         }
 
         return quote;
@@ -444,6 +448,7 @@ public sealed class QuoteService(
         if (update.DiscountPercent is { } discount) Quote.ValidateDiscount(discount);
         if (update.VatPercent is { } vat) Quote.ValidateVat(vat);
         var prices = MatchPricesToRequestItems(request, update.Items);
+        var shown = await ClientDetailsAsync(quote, request, cancellationToken);
         var items = QuoteLines(request, item => prices[item.Id], update.ManDayPricePiastres);
         quote.SetDraftDetails(
             items,
@@ -464,10 +469,16 @@ public sealed class QuoteService(
         // Left out keeps what is typed; an empty box clears it and the automatic subject is printed again.
         if (update.Subject is not null || update.HeaderTitle is not null)
             quote.SetTitles(update.Subject, update.HeaderTitle);
+        quote.SetClientDetails(
+            Changed(update.ClientPhone, shown?.Phone), Changed(update.ClientEmail, shown?.Email), Changed(update.ClientAddress, shown?.Address));
 
         await quoteRepository.SaveAsync(cancellationToken);
-        return await MapAsync(quote, canManage: true, cancellationToken);
+        return await MapAsync(quote, request, canManage: true, cancellationToken);
     }
+
+    // A box sent back as it was shown is not typed: it keeps following the client's record and the person the offer is addressed to.
+    private static string? Changed(string? sent, string? shown) =>
+        sent is null || sent.ReplaceLineEndings("\n").Trim() == (shown ?? string.Empty).ReplaceLineEndings("\n").Trim() ? null : sent;
 
     public async Task<PdfFile> GetPdfAsync(
         Guid requestId,
@@ -490,14 +501,14 @@ public sealed class QuoteService(
 
     // What the quotation prints from the company and the coordinator right now, to be stored with it when it is sent. The PDF that is emailed
     // is drawn from the very same values, so what the client got is what every later download shows.
-    private async Task<QuotationContentSnapshot?> CaptureContentAsync(InspectionRequest request, string? contactName, CancellationToken cancellationToken)
+    private async Task<QuotationContentSnapshot?> CaptureContentAsync(Quote quote, InspectionRequest request, CancellationToken cancellationToken)
     {
         if (quotationContent is null) return null;
         var coordinator = request.CoordinatorId is Guid coordinatorId
             ? await userRepository.GetByIdAsync(coordinatorId, cancellationToken)
             : null;
         var company = companyBranding is null ? null : await companyBranding.GetAsync(request.ManagerId, cancellationToken);
-        return await quotationContent.CaptureAsync(request, coordinator, company, contactName, cancellationToken);
+        return await quotationContent.CaptureAsync(quote, request, coordinator, company, cancellationToken);
     }
 
     /// <summary>
@@ -521,7 +532,7 @@ public sealed class QuoteService(
         EnsureAllItemsPriced(quote);
 
         // Delivery comes first: if it fails nothing about the quote or the request has changed yet.
-        var content = await CaptureContentAsync(request, quote.ContactName, cancellationToken);
+        var content = await CaptureContentAsync(quote, request, cancellationToken);
         var delivered = await deliveryService.DeliverAsync(request, quote, OutboundEmailKind.Offer, ToDraft(email), cancellationToken, content);
 
         // What is kept is what the PDF in the email really printed: for an email an earlier attempt already sent (its save was lost) that is what that
@@ -532,7 +543,7 @@ public sealed class QuoteService(
         // A new offer is out: what the client wrote about the previous one is cleared.
         await ClearRepliesAsync(request, cancellationToken);
         await quoteRepository.SaveAsync(cancellationToken);
-        return await MapAsync(quote, canManage: true, cancellationToken);
+        return await MapAsync(quote, request, canManage: true, cancellationToken);
     }
 
     /// <summary>
@@ -650,7 +661,7 @@ public sealed class QuoteService(
         if (!quote.IsSent) EnsureAllItemsPriced(quote);
 
         // A draft that is accepted is sent at the same time, so it is kept with what the email carried; one already sent keeps what it was sent with.
-        var content = quote.IsSent ? null : await CaptureContentAsync(request, quote.ContactName, cancellationToken);
+        var content = quote.IsSent ? null : await CaptureContentAsync(quote, request, cancellationToken);
         var delivered = await deliveryService.DeliverAsync(request, quote, OutboundEmailKind.Accept, ToDraft(email), cancellationToken, content);
 
         if (!quote.IsSent)
@@ -664,7 +675,7 @@ public sealed class QuoteService(
         request.TransitionTo(JobStatus.Unassigned, actorId);
         await ClearRepliesAsync(request, cancellationToken);
         await quoteRepository.SaveAsync(cancellationToken);
-        return await MapAsync(quote, canManage: true, cancellationToken);
+        return await MapAsync(quote, request, canManage: true, cancellationToken);
     }
 
     /// <summary>Records the outcome of a sent quotation (accepted or rejected) without sending any email.</summary>
@@ -689,7 +700,7 @@ public sealed class QuoteService(
         request.TransitionTo(status, actorId, decision.Note);
         await ClearRepliesAsync(request, cancellationToken);
         await quoteRepository.SaveAsync(cancellationToken);
-        return await MapAsync(quote, canManage: true, cancellationToken);
+        return await MapAsync(quote, request, canManage: true, cancellationToken);
     }
 
     // The invoice of an accepted quotation, added to the same unit of work as the acceptance. One per quotation; nothing for a quotation without a price.
@@ -779,12 +790,18 @@ public sealed class QuoteService(
         string.Join(", ", request.Items.Select(item => $"{item.Name} x {item.Quantity}")
             .Concat(request.ManDayDays is > 0 and var days ? [$"{QuoteItem.ManDayType} x {days}"] : []));
 
-    private async Task<QuoteResponse> MapAsync(Quote quote, bool canManage, CancellationToken cancellationToken) =>
+    private async Task<QuoteResponse> MapAsync(Quote quote, InspectionRequest request, bool canManage, CancellationToken cancellationToken) =>
         Map(
             quote,
             canManage,
             await outboundEmailRepository.ListForRequestAsync(quote.RequestId, cancellationToken),
+            await ClientDetailsAsync(quote, request, cancellationToken),
             quote.IsCurrent ? await RepliesAsync(quote.RequestId, canManage, cancellationToken) : null);
+
+    private async Task<QuoteClientDetails?> ClientDetailsAsync(Quote quote, InspectionRequest request, CancellationToken cancellationToken) =>
+        quotationContent is not null && await quotationContent.ClientDetailsAsync(quote, request, cancellationToken) is { } client
+            ? new QuoteClientDetails(client.Phone, client.Email, client.Address)
+            : null;
 
     // What the client wrote back since the last offer went out; only the people who manage the quotations see it.
     private async Task<IReadOnlyList<ClientReplyResponse>> RepliesAsync(Guid requestId, bool canManage, CancellationToken cancellationToken)
@@ -812,7 +829,8 @@ public sealed class QuoteService(
     }
 
     private static QuoteResponse Map(
-        Quote quote, bool canManage, IReadOnlyList<OutboundEmailSummary> emails, IReadOnlyList<ClientReplyResponse>? replies = null)
+        Quote quote, bool canManage, IReadOnlyList<OutboundEmailSummary> emails, QuoteClientDetails? clientDetails,
+        IReadOnlyList<ClientReplyResponse>? replies = null)
     {
         var items = quote.GetItems();
         return new QuoteResponse(
@@ -863,6 +881,7 @@ public sealed class QuoteService(
             quote.TotalWithVatPiastres,
             quote.Subject,
             quote.HeaderTitle,
-            QuotationPdfModelFactory.SuggestedSubject(items));
+            QuotationPdfModelFactory.SuggestedSubject(items),
+            clientDetails);
     }
 }

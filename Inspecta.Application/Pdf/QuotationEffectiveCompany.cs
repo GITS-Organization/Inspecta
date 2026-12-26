@@ -11,6 +11,12 @@ public static class QuotationEffectiveCompany
     /// <summary>The built-in company (with or without a saved profile that keeps the built-in details) is drawn in its own proposal design.</summary>
     public static bool UsesBuiltInLayout(CompanyBranding? branding) => branding is null or { UsesBuiltInDetails: true };
 
+    // A built-in quotation sent before its content was kept with it. The company's emails were added to the footer later, so it has none.
+    private static readonly QuotationCompanyContent BuiltInBeforeSnapshots = BuiltInQuotationContent.Instance with
+    {
+        Contacts = BuiltInQuotationContent.Instance.Contacts with { Emails = [] }
+    };
+
     /// <summary>
     /// The company details the quotation is drawn with. <paramref name="builtInProfile"/> stands in for a model without a company of its own.
     /// With no <see cref="QuotationPdfModel.Content"/> the built-in layout prints the built-in content and another company prints what it
@@ -20,7 +26,7 @@ public static class QuotationEffectiveCompany
     {
         var builtIn = UsesBuiltInLayout(model.Branding);
         var profile = model.Company ?? builtInProfile;
-        var content = model.Content ?? (builtIn ? BuiltInQuotationContent.Instance : null);
+        var content = model.Content ?? (builtIn ? BuiltInBeforeSnapshots : null);
         if (content is null) return profile;
 
         var contacts = content.Contacts;

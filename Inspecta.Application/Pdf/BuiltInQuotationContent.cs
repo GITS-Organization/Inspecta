@@ -62,8 +62,8 @@ public static class BuiltInQuotationContent
                 "522 Hassan Shafiq El-Masry, Al-Narges District, Cairo, Egypt"
             ],
             Phones: ["+20 100 091 4066", "+20 109 998 3254"],
-            // No fixed address: the company adds its own in its quotation content. The coordinator's email is never printed here.
-            Emails: [],
+            // The company's two, whoever prepared the quotation: the coordinator's email is never added here.
+            Emails: ["rewan.khattab@integrity-intl.com", "nada.ali@integrity-intl.com"],
             Website: "www.integrity-intl.com"),
         // The cover letter is signed by these two whoever prepared the quotation. Their phone and email are not known here: the company adds
         // them in its quotation content, and the letter prints only what is there.

@@ -1646,11 +1646,23 @@ namespace Inspecta.Infrastructure.Data.Migrations
                     b.Property<long>("AmountPiastres")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("ClientAddress")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<long?>("ClientCounterPricePiastres")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("ClientEmail")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<string>("ClientName")
                         .HasColumnType("text");
+
+                    b.Property<string>("ClientPhone")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<string>("ClientReply")
                         .HasColumnType("text");

@@ -14,7 +14,7 @@ public sealed record SaveQuotationContentRequest
     /// <summary>At most 5. Beneficiary and bank are required; give an account number or an IBAN; the SWIFT code, when given, has 8 or 11 letters or digits.</summary>
     public IReadOnlyList<QuotationContentBankAccount>? BankAccounts { get; init; }
 
-    /// <summary>At most 3 addresses, 3 phones and 3 emails; printed on the cover and in the footer of every page.</summary>
+    /// <summary>At most 3 addresses, 3 phones and 3 emails; printed in the footer of every page.</summary>
     public QuotationContentContacts? Contacts { get; init; }
 
     /// <summary>

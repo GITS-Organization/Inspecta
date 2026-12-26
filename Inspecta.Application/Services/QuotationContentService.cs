@@ -68,14 +68,14 @@ public sealed class QuotationContentService(
         {
             var kept = QuotationContentSnapshot.FromJson(quote.CompanyContentJson);
             // One sent before the client's details were kept with it prints them as they are now (it never printed them before).
-            return kept is { Client: null } ? kept with { Client = await ClientDetailsAsync(request, quote.ContactName, cancellationToken) } : kept;
+            return kept is { Client: null } ? kept with { Client = await ClientDetailsAsync(quote, request, cancellationToken) } : kept;
         }
 
-        return await CaptureAsync(request, coordinator, branding, quote.ContactName, cancellationToken);
+        return await CaptureAsync(quote, request, coordinator, branding, cancellationToken);
     }
 
     public async Task<QuotationContentSnapshot> CaptureAsync(
-        InspectionRequest request, AppUser? coordinator, CompanyBranding? branding, string? contactName = null, CancellationToken cancellationToken = default)
+        Quote quote, InspectionRequest request, AppUser? coordinator, CompanyBranding? branding, CancellationToken cancellationToken = default)
     {
         var live = ResolveContacts(await LiveContentAsync(request.ManagerId, branding, cancellationToken), branding);
         // The built-in layout never lists the coordinator's email: its cover shows the client's details and its footer the company's.
@@ -88,13 +88,22 @@ public sealed class QuotationContentService(
             string.IsNullOrWhiteSpace(coordinator?.Phone) ? null : coordinator.Phone,
             // The coordinator's sign-in email, which is always there, not the mailbox they send from.
             string.IsNullOrWhiteSpace(coordinator?.Email) ? null : coordinator.Email,
-            await ClientDetailsAsync(request, contactName, cancellationToken));
+            await ClientDetailsAsync(quote, request, cancellationToken));
     }
 
-    private async Task<QuotationClientDetails> ClientDetailsAsync(InspectionRequest request, string? contactName, CancellationToken cancellationToken)
+    public async Task<QuotationClientDetails> ClientDetailsAsync(Quote quote, InspectionRequest request, CancellationToken cancellationToken = default)
     {
+        if (quote.IsSent)
+        {
+            // Sent before anything was kept with it: its cover prints no client details.
+            var kept = QuotationContentSnapshot.FromJson(quote.CompanyContentJson);
+            if (kept is null) return new QuotationClientDetails(null, null, null);
+            if (kept.Client is { } sentWith) return sentWith;
+        }
+
         var client = clients is null || request.ClientId is not Guid clientId ? null : await clients.GetByIdAsync(clientId, tracking: false, cancellationToken);
-        return ResolveClientDetails(client, contactName, request.EmailFrom, request.EmailFromName, request.Location);
+        var own = ResolveClientDetails(client, quote.ContactName, request.EmailFrom, request.EmailFromName, request.Location);
+        return new QuotationClientDetails(quote.ClientPhone ?? own.Phone, quote.ClientEmail ?? own.Email, quote.ClientAddress ?? own.Address);
     }
 
     /// <summary>

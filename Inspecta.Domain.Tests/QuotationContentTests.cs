@@ -2,6 +2,7 @@ using System.Text.Json;
 using Inspecta.Application.Authorization;
 using Inspecta.Application.Contracts.Company;
 using Inspecta.Application.Contracts.Quotations;
+using Inspecta.Application.Contracts.Requests;
 using Inspecta.Application.Interfaces;
 using Inspecta.Application.Pdf;
 using Inspecta.Application.Pdf.Models;
@@ -59,6 +60,24 @@ public sealed class QuotationContentTests
         public Task SaveAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
+    private sealed class FakeClients : IClientRepository
+    {
+        public List<Client> Items { get; } = [];
+
+        public Task<Client?> GetByIdAsync(Guid clientId, bool tracking, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Items.SingleOrDefault(client => client.Id == clientId));
+
+        public Task<IReadOnlyList<Client>> ListAsync(bool includeArchived, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Client>>(Items);
+
+        public Task<IReadOnlyList<InspectionRequest>> GetRequestHistoryAsync(Guid clientId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<InspectionRequest>>([]);
+
+        public Task<(int Requests, int Items, int Reminders)> CountDependenciesAsync(Guid clientId, CancellationToken cancellationToken = default) => Task.FromResult((0, 0, 0));
+        public Task AddAsync(Client value, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task RemoveAsync(Client value, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SaveAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
     private sealed class Setup
     {
         public FakeContentRepository Repository { get; } = new();
@@ -66,11 +85,14 @@ public sealed class QuotationContentTests
         public QuotationContentService Content { get; }
         public QuotationTests.Fixture Fixture { get; }
 
+        /// <summary>The clients on record; the request belongs to none of them until a test says so.</summary>
+        public FakeClients Clients { get; } = new();
+
         public Setup(CompanyBranding? branding = null)
         {
             var users = new IncomingEmailRequestTests.FakeUserRepository([QuotationTests.Coordinator]);
             Branding = new FakeBranding(branding);
-            Content = new QuotationContentService(Repository, Branding, users);
+            Content = new QuotationContentService(Repository, Branding, users, clients: Clients);
             Fixture = QuotationTests.Fixture.WithContent(Content, companyBranding: Branding);
         }
 
@@ -104,6 +126,15 @@ public sealed class QuotationContentTests
         {
             await Fixture.Service.GetPdfAsync(Fixture.Request.Id, quoteId, QuotationTests.CoordinatorId, "coordinator");
             return Fixture.Pdf.LastModel!;
+        }
+
+        /// <summary>A client on record with one contact, the primary one.</summary>
+        public Client ClientWith(string name, string phone, string email, string address)
+        {
+            var client = Client.Create(name, address: address, managerId: CompanyId);
+            client.ReplaceContacts([ClientContact.Create(client.Id, "Al Noor", email, phone, true)]);
+            Clients.Items.Add(client);
+            return client;
         }
 
         public async Task<Quote> Entity(Guid quoteId) => (await Fixture.Quotes.GetByIdAsync(quoteId))!;
@@ -148,7 +179,7 @@ public sealed class QuotationContentTests
         var builtInModel = await builtIn.PdfModel((await builtIn.PricedDraft()).Id);
         // The built-in layout never lists the coordinator's email.
         Assert.Equal(Of(BuiltInQuotationContent.Instance), Of(builtInModel.Content));
-        Assert.Empty(builtInModel.Content!.Contacts.Emails);
+        Assert.Equal(["rewan.khattab@integrity-intl.com", "nada.ali@integrity-intl.com"], builtInModel.Content!.Contacts.Emails);
     }
 
     [Fact]
@@ -254,6 +285,100 @@ public sealed class QuotationContentTests
         model = await setup.PdfModel(draft.Id);
         Assert.Equal(automatic, model.Subject);
         Assert.Null(model.HeaderTitle);
+    }
+
+    [Fact]
+    public async Task TheCoordinatorChangesTheClientsDetailsForThisQuotationAndAnEmptyBoxBringsBackTheClientsOwn()
+    {
+        var setup = new Setup();
+        var draft = await setup.PricedDraft();
+        var own = draft.ClientDetails!;
+        Assert.False(string.IsNullOrWhiteSpace(own.Address));
+
+        var typed = await Update(setup, draft, new UpdateQuoteRequest { Items = Items(setup), ClientPhone = "+20 100\n+20 111", ClientAddress = "Zone B3" });
+        Assert.Equal(new QuoteClientDetails("+20 100\n+20 111", own.Email, "Zone B3"), typed.ClientDetails);
+        Assert.Equal(new QuotationClientDetails("+20 100\n+20 111", own.Email, "Zone B3"), (await setup.PdfModel(draft.Id)).Client);
+        Assert.Equal(typed.ClientDetails, (await setup.Fixture.Service.ListAsync(setup.Fixture.Request.Id, QuotationTests.CoordinatorId, "coordinator")).Single().ClientDetails);
+
+        // Left out: they stay. Empty: the client's own again.
+        Assert.Equal(typed.ClientDetails, (await Update(setup, draft, new UpdateQuoteRequest { Items = Items(setup) })).ClientDetails);
+        var cleared = await Update(setup, draft, new UpdateQuoteRequest { Items = Items(setup), ClientPhone = "", ClientAddress = " " });
+        Assert.Equal(own, cleared.ClientDetails);
+    }
+
+    [Fact]
+    public async Task BoxesSentBackAsTheyWereShownStillFollowTheClient()
+    {
+        var setup = new Setup();
+        var draft = await setup.PricedDraft();
+        var own = draft.ClientDetails!;
+        Assert.False(string.IsNullOrWhiteSpace(own.Email));
+
+        // The screen sends every box on each save. The offer is now addressed to somebody else, so the first person's email does not stay behind.
+        var saved = await Update(setup, draft, new UpdateQuoteRequest
+        {
+            Items = Items(setup), ContactName = "Somebody Else", ClientPhone = own.Phone ?? "", ClientEmail = own.Email, ClientAddress = own.Address
+        });
+
+        Assert.Equal(own with { Email = null }, saved.ClientDetails);
+        var entity = await setup.Entity(draft.Id);
+        Assert.Equal((null, null, null), (entity.ClientPhone, entity.ClientEmail, entity.ClientAddress));
+    }
+
+    [Fact]
+    public async Task ADraftFollowsTheClientsRecordAndASentQuotationKeepsWhatItWasSentWith()
+    {
+        var setup = new Setup();
+        var client = setup.ClientWith("Delta Steel", "+20 100", "old@delta.example", "Zone B3");
+        setup.Fixture.Request.SetClient(client.Id);
+        var draft = await setup.PricedDraft();
+        Assert.Equal(new QuoteClientDetails("+20 100", "old@delta.example", "Zone B3"), draft.ClientDetails);
+
+        // Only the phone is typed; the email still follows the record, and the record itself is not touched.
+        await Update(setup, draft, new UpdateQuoteRequest { Items = Items(setup), ClientPhone = "+20 999" });
+        Assert.Equal("+20 100", client.Contacts.Single().Phone);
+        client.ReplaceContacts([ClientContact.Create(client.Id, "Al Noor", "new@delta.example", "+20 111", true)]);
+        var expected = new QuotationClientDetails("+20 999", "new@delta.example", "Zone B3");
+        Assert.Equal(expected, (await setup.PdfModel(draft.Id)).Client);
+
+        await setup.Fixture.Service.SendAsync(setup.Fixture.Request.Id, draft.Id, QuotationTests.CoordinatorId, "coordinator");
+        client.ReplaceContacts([]);
+
+        Assert.Equal(expected, (await setup.PdfModel(draft.Id)).Client);
+        var sent = await setup.Fixture.Service.GetAsync(setup.Fixture.Request.Id, draft.Id, QuotationTests.CoordinatorId, "coordinator");
+        Assert.Equal(new QuoteClientDetails("+20 999", "new@delta.example", "Zone B3"), sent.ClientDetails);
+    }
+
+    [Fact]
+    public async Task WhatWasTypedForOneClientIsNotPrintedForAnother()
+    {
+        var setup = new Setup();
+        var request = setup.Fixture.Request;
+        request.SetClient(setup.ClientWith("Delta Steel", "+20 100", "a@delta.example", "Zone B3").Id);
+        var right = setup.ClientWith("Nile Cement", "+20 200", "b@nile.example", "Helwan");
+        var draft = await setup.PricedDraft();
+        await Update(setup, draft, new UpdateQuoteRequest { Items = Items(setup), ClientPhone = "+20 999", ClientAddress = "Gate 4" });
+
+        var saved = await setup.Fixture.Service.SaveRequestAndPrepareQuotationAsync(
+            request.Id, QuotationTests.CoordinatorId, "coordinator", new UpdateRequestDetailsRequest { ClientId = right.Id, ClientName = right.Name, Location = "Helwan", PrepareQuotation = true });
+
+        Assert.Equal(new QuoteClientDetails("+20 200", "b@nile.example", "Helwan"), saved.Quotation!.ClientDetails);
+    }
+
+    [Fact]
+    public async Task ASentQuotationKeepsTheClientsDetailsItWasSentWith()
+    {
+        var setup = new Setup();
+        var draft = await setup.PricedDraft();
+        await Update(setup, draft, new UpdateQuoteRequest { Items = Items(setup), ClientPhone = "+20 100", ClientEmail = "reem@delta.example", ClientAddress = "Zone B3" });
+
+        var sent = await setup.Fixture.Service.SendAsync(setup.Fixture.Request.Id, draft.Id, QuotationTests.CoordinatorId, "coordinator");
+
+        var expected = new QuotationClientDetails("+20 100", "reem@delta.example", "Zone B3");
+        Assert.Equal(expected, setup.Fixture.Pdf.LastModel!.Client); // the emailed PDF
+        Assert.Equal(expected, QuotationContentSnapshot.FromJson((await setup.Entity(draft.Id)).CompanyContentJson)!.Client);
+        Assert.Equal(expected, (await setup.PdfModel(draft.Id)).Client);
+        Assert.Equal(new QuoteClientDetails("+20 100", "reem@delta.example", "Zone B3"), sent.ClientDetails);
     }
 
     private static UpdateQuoteItem[] Items(Setup setup) =>
@@ -478,6 +603,10 @@ public sealed class QuotationContentTests
             // Without content the proposal prints the built-in terms, bank accounts and contacts, as it always did.
             var company = QuotationEffectiveCompany.Of(model, DefaultCompanyProfile.Instance);
             Assert.Equal(Of(BuiltInQuotationContent.Instance.Terms), Of(company.Terms));
+            // The company's emails were added to the footer later, and the cover printed no client details.
+            Assert.Empty(company.Emails);
+            var sent = await setup.Fixture.Service.GetAsync(setup.Fixture.Request.Id, draft.Id, QuotationTests.CoordinatorId, "coordinator");
+            Assert.Equal(new QuoteClientDetails(null, null, null), sent.ClientDetails);
         }
         finally
         {
@@ -592,7 +721,7 @@ public sealed class QuotationContentTests
         var quote = await setup.Entity(draft.Id);
 
         // The first send reached the client with the content as it was, but the quotation was never marked as sent (the save was lost).
-        var emailedFrom = await setup.Content.CaptureAsync(request, QuotationTests.Coordinator, null);
+        var emailedFrom = await setup.Content.CaptureAsync(quote, request, QuotationTests.Coordinator, null);
         await setup.Fixture.Delivery.DeliverAsync(request, quote, Domain.Enums.OutboundEmailKind.Offer, null, default, emailedFrom);
         Assert.Single(setup.Fixture.Sender.Sent);
         Assert.False(quote.IsSent);

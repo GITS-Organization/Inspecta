@@ -106,19 +106,48 @@ public sealed class QuotationClientAndTitlesTests
     }
 
     [Fact]
-    public void ARevisionStartsWithTheTitlesOfTheQuotationItReplacesAndASentQuotationCannotChangeThem()
+    public void ARevisionStartsWithTheCoverOfTheQuotationItReplacesAndASentQuotationCannotChangeIt()
     {
         var previous = Draft();
         previous.SetTitles("Subject", "Header");
+        previous.SetClientDetails("+20 100", "reem@delta.example", "Zone B3");
         var revision = Draft();
 
-        revision.CopyTitlesFrom(previous);
+        revision.CopyCoverFrom(previous);
 
         Assert.Equal("Subject", revision.Subject);
         Assert.Equal("Header", revision.HeaderTitle);
+        Assert.Equal(("+20 100", "reem@delta.example", "Zone B3"), (revision.ClientPhone, revision.ClientEmail, revision.ClientAddress));
 
         var placeholder = Quote.CreateAccepted(Guid.NewGuid(), Guid.NewGuid(), "MD");
         Assert.Throws<InvalidOperationException>(() => placeholder.SetTitles("x", null));
+        Assert.Throws<InvalidOperationException>(() => placeholder.SetClientDetails("x", null, null));
+    }
+
+    [Fact]
+    public void TheClientsDetailsAreTypedSeparatelyOnOneOrMoreLinesAndAnEmptyBoxClearsOne()
+    {
+        var quote = Draft();
+
+        quote.SetClientDetails(" +20 100 \r\n\r\n +20 111 ", "reem@delta.example", null);
+        Assert.Equal(("+20 100\n+20 111", "reem@delta.example", null), (quote.ClientPhone, quote.ClientEmail, quote.ClientAddress));
+
+        quote.SetClientDetails(null, "  ", "Zone B3");
+        Assert.Equal(("+20 100\n+20 111", null, "Zone B3"), (quote.ClientPhone, quote.ClientEmail, quote.ClientAddress));
+    }
+
+    [Fact]
+    public void ABadClientDetailIsRefusedAndChangesNothing()
+    {
+        var quote = Draft();
+        quote.SetClientDetails("+20 100", null, null);
+
+        Assert.Throws<ArgumentException>(() => quote.SetClientDetails("+20 111", null, new string('a', Quote.MaxClientDetailLength + 1)));
+
+        Assert.Equal("+20 100", quote.ClientPhone);
+        quote.SetClientDetails(null, null, "Zone B3,\tGate 4"); // a tab, which an address pasted into the client's record may have
+        Assert.Equal("Zone B3, Gate 4", quote.ClientAddress);
+        quote.SetClientDetails(null, null, new string('a', Quote.MaxClientDetailLength));
     }
 
     // ---- The signatories ------------------------------------------------------------------------------------------------------

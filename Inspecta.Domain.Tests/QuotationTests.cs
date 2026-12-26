@@ -2030,6 +2030,6 @@ public sealed class QuotationTests
                 .Where(request => request.InspectorId is Guid id && inspectorIds.Contains(id) && request.Status is >= JobStatus.Assigned and <= JobStatus.CertificateReturned)
                 .GroupBy(request => request.InspectorId!.Value)
                 .ToDictionary(group => group.Key, group => group.Count()));
-        public Task<Guid?> GetClientManagerIdAsync(Guid clientId, CancellationToken cancellationToken = default) => Task.FromResult<Guid?>(null);
+        public Task<Guid?> GetClientManagerIdAsync(Guid clientId, CancellationToken cancellationToken = default) => Task.FromResult(requests[0].ManagerId);
     }
 }

@@ -216,6 +216,9 @@ public sealed class InspectaDbContext(
         quote.Property(item => item.ContactName).HasMaxLength(200);
         quote.Property(item => item.Subject).HasMaxLength(Quote.MaxSubjectLength);
         quote.Property(item => item.HeaderTitle).HasMaxLength(Quote.MaxHeaderTitleLength);
+        quote.Property(item => item.ClientPhone).HasMaxLength(Quote.MaxClientDetailLength);
+        quote.Property(item => item.ClientEmail).HasMaxLength(Quote.MaxClientDetailLength);
+        quote.Property(item => item.ClientAddress).HasMaxLength(Quote.MaxClientDetailLength);
         quote.Property(item => item.QuotationNumber).HasMaxLength(40);
         quote.Property(item => item.DiscountPercent).HasPrecision(5, 2);
         quote.Property(item => item.VatPercent).HasPrecision(5, 2);

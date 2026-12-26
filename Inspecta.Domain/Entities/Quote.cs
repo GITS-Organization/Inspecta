@@ -16,6 +16,9 @@ public sealed class Quote
     public const int MaxSubjectLength = 200;
     public const int MaxHeaderTitleLength = 100;
 
+    /// <summary>As long as a client's address, so a box filled in from the client's record can always be saved.</summary>
+    public const int MaxClientDetailLength = Client.MaxAddressLength;
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private Quote() { }
@@ -81,6 +84,17 @@ public sealed class Quote
 
     /// <summary>The short title printed in the header of every page of the proposal, typed separately from <see cref="Subject"/>. Empty: the subject is used.</summary>
     public string? HeaderTitle { get; private set; }
+
+    /// <summary>
+    /// The client's phone on the cover as the coordinator typed it for this quotation, one or more lines. Empty: the client's own is printed.
+    /// </summary>
+    public string? ClientPhone { get; private set; }
+
+    /// <summary>The client's email on the cover, like <see cref="ClientPhone"/>.</summary>
+    public string? ClientEmail { get; private set; }
+
+    /// <summary>The client's address on the cover, like <see cref="ClientPhone"/>.</summary>
+    public string? ClientAddress { get; private set; }
 
     /// <summary>Stable number shown on the cover, kept across revisions (for example <c>QT-2026-1A2B3C</c>).</summary>
     public string? QuotationNumber { get; private set; }
@@ -359,13 +373,43 @@ public sealed class Quote
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    /// <summary>A revision starts with the subject and header title of the quotation it replaces.</summary>
-    public void CopyTitlesFrom(Quote previous)
+    /// <summary>
+    /// The client's details typed for the cover of this quotation. <c>null</c> keeps what is there; an empty text clears it, and the client's own
+    /// is printed again.
+    /// </summary>
+    public void SetClientDetails(string? phone, string? email, string? address)
+    {
+        EnsureEditable();
+        var cleanPhone = phone is null ? ClientPhone : CleanLines(phone, "The client's phone", MaxClientDetailLength);
+        var cleanEmail = email is null ? ClientEmail : CleanLines(email, "The client's email", MaxClientDetailLength);
+        var cleanAddress = address is null ? ClientAddress : CleanLines(address, "The client's address", MaxClientDetailLength);
+        ClientPhone = cleanPhone;
+        ClientEmail = cleanEmail;
+        ClientAddress = cleanAddress;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    /// <summary>A revision starts with the titles and the client's details typed for the quotation it replaces.</summary>
+    public void CopyCoverFrom(Quote previous)
     {
         ArgumentNullException.ThrowIfNull(previous);
         EnsureEditable();
         Subject = previous.Subject;
         HeaderTitle = previous.HeaderTitle;
+        ClientPhone = previous.ClientPhone;
+        ClientEmail = previous.ClientEmail;
+        ClientAddress = previous.ClientAddress;
+    }
+
+    // The text may take several lines; blank ones are dropped. A tab or another control character, which a pasted address may bring, is a space.
+    private static string? CleanLines(string value, string field, int maxLength)
+    {
+        var lines = value.Split('\n')
+            .Select(line => string.Join(' ', string.Concat(line.Select(letter => char.IsControl(letter) ? ' ' : letter)).Split(' ', StringSplitOptions.RemoveEmptyEntries)))
+            .Where(line => line.Length > 0);
+        var text = string.Join('\n', lines);
+        if (text.Length > maxLength) throw new ArgumentException($"{field} cannot be longer than {maxLength} characters.");
+        return text.Length == 0 ? null : text;
     }
 
     private static string? CleanTitle(string value, string field, int maxLength)

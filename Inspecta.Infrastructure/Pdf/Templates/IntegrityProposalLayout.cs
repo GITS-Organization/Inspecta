@@ -130,26 +130,30 @@ internal static class IntegrityProposalLayout
                         .FontSize(11.5f).FontColor(White);
                 });
 
-                column.Item().PaddingTop(26).PaddingHorizontal(50).Column(info =>
+                // Drawn a little smaller when long names and details would not fit: the cover is always one page.
+                column.Item().ScaleToFit().Column(details =>
                 {
-                    CoverInfo(info, "PREPARED FOR", model.ClientName, tinted: true);
-                    CoverInfo(info, "ATTENTION", string.IsNullOrWhiteSpace(model.ContactName) ? "—" : model.ContactName, tinted: false);
-                    CoverInfo(info, "SUBJECT", model.Subject, tinted: true);
-                });
+                    details.Item().PaddingTop(26).PaddingHorizontal(50).Column(info =>
+                    {
+                        CoverInfo(info, "PREPARED FOR", model.ClientName, tinted: true);
+                        CoverInfo(info, "ATTENTION", string.IsNullOrWhiteSpace(model.ContactName) ? "—" : model.ContactName, tinted: false);
+                        CoverInfo(info, "SUBJECT", model.Subject, tinted: true);
+                    });
 
-                column.Item().PaddingTop(22).PaddingHorizontal(50).Row(row =>
-                {
-                    // The client's own details (the company's are in the footer of every page): what the coordinator sends the offer to.
-                    CoverContact(row, "PHONE", Green, RowGreen, ClientLines(model.Client?.Phone));
-                    CoverContact(row, "EMAIL", Blue, BandBlue, ClientLines(model.Client?.Email));
-                    CoverContact(row, "ADDRESS", Green, RowGreen, ClientLines(model.Client?.Address));
-                });
+                    details.Item().PaddingTop(22).PaddingHorizontal(50).Row(row =>
+                    {
+                        // The client's details (the company's are in the footer of every page): who the coordinator sends the offer to.
+                        CoverContact(row, "PHONE", Green, RowGreen, model.Client?.Phone);
+                        CoverContact(row, "EMAIL", Blue, BandBlue, model.Client?.Email);
+                        CoverContact(row, "ADDRESS", Green, RowGreen, model.Client?.Address);
+                    });
 
-                column.Item().PaddingTop(18).PaddingHorizontal(50).Column(bar =>
-                {
-                    bar.Item().Height(6).Background(Green);
-                    bar.Item().Background(Navy).PaddingVertical(16).PaddingHorizontal(10).AlignCenter()
-                        .Text(company.Name.ToUpperInvariant()).Bold().FontSize(14).LetterSpacing(0.2f).FontColor(White).ClampLines(2);
+                    details.Item().PaddingTop(18).PaddingHorizontal(50).Column(bar =>
+                    {
+                        bar.Item().Height(6).Background(Green);
+                        bar.Item().Background(Navy).PaddingVertical(16).PaddingHorizontal(10).AlignCenter()
+                            .Text(company.Name.ToUpperInvariant()).Bold().FontSize(14).LetterSpacing(0.2f).FontColor(White).ClampLines(2);
+                    });
                 });
             });
         });
@@ -171,15 +175,13 @@ internal static class IntegrityProposalLayout
                 .Text(value).Bold().FontSize(10).FontColor(Navy).ClampLines(2);
         });
 
-    // A detail the client record does not have prints a dash, so the box is never silently empty.
-    private static IReadOnlyList<string> ClientLines(string? value) => string.IsNullOrWhiteSpace(value) ? ["—"] : [value.Trim()];
-
-    private static void CoverContact(RowDescriptor row, string label, Color accent, Color tint, IReadOnlyList<string> lines) =>
+    // A detail nobody gave prints a dash, so the box is never silently empty.
+    private static void CoverContact(RowDescriptor row, string label, Color accent, Color tint, string? value) =>
         row.RelativeItem().BorderTop(3).BorderColor(accent).Background(tint).Padding(9).Column(cell =>
         {
             cell.Item().PaddingBottom(4).Text(label).Bold().FontSize(7.5f).LetterSpacing(0.3f).FontColor(accent);
-            // A line longer than the cell is cut after two lines: the footer of every page carries the full value.
-            foreach (var line in lines) cell.Item().Text(line).FontSize(8).FontColor(Text).ClampLines(2);
+            // Room for six lines; a longer text is drawn smaller, so nothing is cut and the cover stays one page.
+            cell.Item().MaxHeight(60).ScaleToFit().Text(string.IsNullOrWhiteSpace(value) ? "—" : value.Trim()).FontSize(8).FontColor(Text);
         });
 
     // ---- Page frame --------------------------------------------------------------------------------------------

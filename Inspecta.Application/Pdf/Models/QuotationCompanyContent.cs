@@ -18,8 +18,8 @@ public sealed record QuotationContacts(
 public sealed record QuotationSignatory(string Name, string Title, string? Phone, string? Email);
 
 /// <summary>
-/// The client's own details printed on the cover (phone, email, address), taken from the client record and the person the offer is addressed to.
-/// A value the client record does not have is empty.
+/// The client's details printed on the cover (phone, email, address): what the coordinator typed for the quotation, else what the client record
+/// and the person the offer is addressed to have. A value nobody gave is empty.
 /// </summary>
 public sealed record QuotationClientDetails(string? Phone, string? Email, string? Address);
 
