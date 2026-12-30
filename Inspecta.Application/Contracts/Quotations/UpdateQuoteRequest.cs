@@ -45,10 +45,17 @@ public sealed record UpdateQuoteRequest
     /// <summary>
     /// Reference printed on the document and in the email, for example <c>INT/417/2026 rev01</c>. A new quotation has none (empty
     /// <c>proposalNumber</c>): the coordinator types it, and the quotation cannot be sent or accepted without it. A revision starts with the
-    /// number of the one it replaces and the next <c>revNN</c>. Leave empty to keep the current one.
+    /// number of the one it replaces and the next <c>revNN</c>. Leave empty to keep the current one. A number another request of the company
+    /// uses is refused with <c>409 quotation_number_taken</c> and nothing is saved; capitals, spaces and the revision do not make it another number.
     /// </summary>
     [MaxLength(64)]
     public string? ProposalNumber { get; init; }
+
+    /// <summary>
+    /// <c>true</c> when <c>proposalNumber</c> is the suggestion of <c>GET quotes/numbers</c> and the coordinator did not touch it: if a colleague took
+    /// it meanwhile, the next free number is used instead of refusing, and the answer has the old one in <c>proposalNumberReplaced</c>.
+    /// </summary>
+    public bool? ProposalNumberIsSuggested { get; init; }
 
     /// <summary>Person the offer is addressed to (the "Attention" line). Defaults to the sender name of the original email.</summary>
     [MaxLength(200)]

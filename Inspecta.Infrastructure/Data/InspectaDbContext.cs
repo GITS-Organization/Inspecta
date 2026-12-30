@@ -25,6 +25,8 @@ public sealed class InspectaDbContext(
     public DbSet<ClientMailRule> ClientMailRules => Set<ClientMailRule>();
     public DbSet<CompanyProfile> CompanyProfiles => Set<CompanyProfile>();
     public DbSet<CompanyQuotationContent> CompanyQuotationContents => Set<CompanyQuotationContent>();
+    public DbSet<QuotationNumberFormat> QuotationNumberFormats => Set<QuotationNumberFormat>();
+    public DbSet<TakenQuotationNumber> TakenQuotationNumbers => Set<TakenQuotationNumber>();
     public DbSet<CompanyVerificationDomain> CompanyVerificationDomains => Set<CompanyVerificationDomain>();
     public DbSet<ClientReply> ClientReplies => Set<ClientReply>();
     public DbSet<OutboundEmail> OutboundEmails => Set<OutboundEmail>();
@@ -398,6 +400,20 @@ public sealed class InspectaDbContext(
         quotationContent.Property(item => item.TermsJson).IsRequired();
         quotationContent.Property(item => item.BankAccountsJson).IsRequired();
         quotationContent.Property(item => item.ContactsJson).IsRequired();
+
+        var numberFormat = modelBuilder.Entity<QuotationNumberFormat>();
+        numberFormat.HasKey(item => item.ManagerId);
+        numberFormat.HasQueryFilter(item => IsTenantAdmin || TenantId != null && item.ManagerId == TenantId);
+        numberFormat.Property(item => item.ManagerId).ValueGeneratedNever();
+        numberFormat.Property(item => item.Pattern).HasMaxLength(Quote.MaxProposalNumberLength).IsRequired();
+
+        // The primary key is the rule: one number, one request of the company, also when two people save at the same moment.
+        var takenNumber = modelBuilder.Entity<TakenQuotationNumber>();
+        takenNumber.HasKey(item => new { item.ManagerId, item.Key });
+        takenNumber.HasQueryFilter(item => IsTenantAdmin || TenantId != null && item.ManagerId == TenantId);
+        takenNumber.HasIndex(item => item.RequestId);
+        takenNumber.Property(item => item.Key).HasMaxLength(Quote.MaxProposalNumberLength);
+        takenNumber.Property(item => item.Number).HasMaxLength(Quote.MaxProposalNumberLength).IsRequired();
 
         // A company's own verification addresses. Tenant filter like the other company tables; the one lookup of "which company owns this host"
         // (the public page, and the check that a host is free) bypasses it on purpose in EfCompanyVerificationDomainRepository.

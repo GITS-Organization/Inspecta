@@ -1,9 +1,11 @@
+using System.ComponentModel.DataAnnotations;
 using Inspecta.Application.Authorization;
 using System.IdentityModel.Tokens.Jwt;
 using Inspecta.Api.Authorization;
 using Inspecta.Application.Contracts.Quotations;
 using Inspecta.Application.Interfaces;
 using Inspecta.Application.Pdf;
+using Inspecta.Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -117,6 +119,32 @@ public sealed class QuotesController(IQuoteService quoteService) : ControllerBas
     {
         if (!TryGetActor(out var actorId, out var role)) return Unauthorized();
         return Ok(await quoteService.UpdateAsync(requestId, quoteId, actorId, role, request, cancellationToken));
+    }
+
+    /// <summary>What the quotation number box needs: the next free number of the company, the last one used, and the last ten with who used them.</summary>
+    /// <remarks>Reading reserves nothing: a number is taken when the quotation is saved with it. <c>suggested</c> is null while the company has no number format.</remarks>
+    [RequirePermission(Permissions.QuotesWork)]
+    [HttpGet("numbers")]
+    [ProducesResponseType<QuotationNumbersResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<QuotationNumbersResponse>> Numbers(Guid requestId, CancellationToken cancellationToken)
+    {
+        if (!TryGetActor(out var actorId, out var role)) return Unauthorized();
+        return Ok(await quoteService.GetNumbersAsync(requestId, actorId, role, cancellationToken));
+    }
+
+    /// <summary>Whether a typed number is free for this request; when it is not, who used it and a free one to offer.</summary>
+    /// <remarks>The number of the request itself is available. Saving checks again, so this is only for showing it early.</remarks>
+    [RequirePermission(Permissions.QuotesWork)]
+    [HttpGet("numbers/check")]
+    [ProducesResponseType<QuotationNumberCheckResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<QuotationNumberCheckResponse>> CheckNumber(
+        Guid requestId, [FromQuery, MaxLength(Quote.MaxProposalNumberLength)] string number, CancellationToken cancellationToken)
+    {
+        if (!TryGetActor(out var actorId, out var role)) return Unauthorized();
+        return Ok(await quoteService.CheckNumberAsync(requestId, number, actorId, role, cancellationToken));
     }
 
     /// <summary>Preview the quotation as the PDF the client would receive.</summary>

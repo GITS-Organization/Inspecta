@@ -21,7 +21,8 @@ public sealed class QuoteService(
     ICompanyBrandingProvider? companyBranding = null,
     IClientReplyRepository? clientReplies = null,
     IInvoiceRepository? invoiceRepository = null,
-    IQuotationContentProvider? quotationContent = null) : IQuoteService
+    IQuotationContentProvider? quotationContent = null,
+    QuotationNumberService? numbers = null) : IQuoteService
 {
     public async Task<IReadOnlyList<QuoteResponse>> ListAsync(
         Guid requestId,
@@ -450,6 +451,11 @@ public sealed class QuoteService(
         var prices = MatchPricesToRequestItems(request, update.Items);
         var shown = await ClientDetailsAsync(quote, request, cancellationToken);
         var items = QuoteLines(request, item => prices[item.Id], update.ManDayPricePiastres);
+        // An empty box (the number not typed yet) keeps what is there; it never clears a number. Taken first: a number a colleague has changes nothing.
+        var typedNumber = string.IsNullOrWhiteSpace(update.ProposalNumber) ? null : update.ProposalNumber;
+        var staged = typedNumber is null || numbers is null
+            ? null
+            : await numbers.StageAsync(request, quote, typedNumber, update.ProposalNumberIsSuggested is true, actorId, cancellationToken);
         quote.SetDraftDetails(
             items,
             update.Message,
@@ -463,17 +469,41 @@ public sealed class QuoteService(
             quote.SetDiscount(percent);
         if (update.VatPercent is { } vatPercent)
             quote.SetVat(vatPercent);
-        // An empty box (the number not typed yet) keeps what is there; it never clears a number.
-        if (!string.IsNullOrWhiteSpace(update.ProposalNumber))
-            quote.SetProposalNumber(update.ProposalNumber);
+        if (typedNumber is not null && numbers is null)
+            quote.SetProposalNumber(typedNumber);
         // Left out keeps what is typed; an empty box clears it and the automatic subject is printed again.
         if (update.Subject is not null || update.HeaderTitle is not null)
             quote.SetTitles(update.Subject, update.HeaderTitle);
         quote.SetClientDetails(
             Changed(update.ClientPhone, shown?.Phone), Changed(update.ClientEmail, shown?.Email), Changed(update.ClientAddress, shown?.Address));
 
-        await quoteRepository.SaveAsync(cancellationToken);
-        return await MapAsync(quote, request, canManage: true, cancellationToken);
+        if (typedNumber is not null && numbers is not null)
+            await numbers.SaveAsync(request, quote, typedNumber, update.ProposalNumberIsSuggested is true, actorId, staged, cancellationToken);
+        else await quoteRepository.SaveAsync(cancellationToken);
+        var replaced = typedNumber?.Trim() is { } asked && asked != quote.ProposalNumber ? asked : null;
+        return await MapAsync(quote, request, canManage: true, cancellationToken) with { ProposalNumberReplaced = replaced };
+    }
+
+    public async Task<QuotationNumbersResponse> GetNumbersAsync(Guid requestId, Guid actorId, string role, CancellationToken cancellationToken = default)
+    {
+        var request = await LoadRequestAsync(requestId, actorId, role, tracking: false, manage: true, cancellationToken);
+        return numbers is null ? new QuotationNumbersResponse(null, null, []) : await numbers.GetAsync(request, cancellationToken);
+    }
+
+    public async Task<QuotationNumberCheckResponse> CheckNumberAsync(
+        Guid requestId, string number, Guid actorId, string role, CancellationToken cancellationToken = default)
+    {
+        var request = await LoadRequestAsync(requestId, actorId, role, tracking: false, manage: true, cancellationToken);
+        return numbers is null ? new QuotationNumberCheckResponse(true, null, null, null) : await numbers.CheckAsync(request, number, cancellationToken);
+    }
+
+    // The last check before the client sees the number: a draft whose number was typed before numbers were registered takes it now, or is refused.
+    private async Task TakeNumberAsync(InspectionRequest request, Quote quote, Guid actorId, CancellationToken cancellationToken)
+    {
+        if (numbers is null) return;
+        var number = quote.ProposalNumber;
+        if (await numbers.StageAsync(request, quote, number, isSuggestion: false, actorId, cancellationToken) is { } staged)
+            await numbers.SaveAsync(request, quote, number, isSuggestion: false, actorId, staged, cancellationToken);
     }
 
     // A box sent back as it was shown is not typed: it keeps following the client's record and the person the offer is addressed to.
@@ -530,6 +560,7 @@ public sealed class QuoteService(
         if (request.Status != JobStatus.QuoteDraft)
             throw new InvalidOperationException("The request is not in the quote drafting stage.");
         EnsureAllItemsPriced(quote);
+        await TakeNumberAsync(request, quote, actorId, cancellationToken);
 
         // Delivery comes first: if it fails nothing about the quote or the request has changed yet.
         var content = await CaptureContentAsync(quote, request, cancellationToken);
@@ -578,6 +609,10 @@ public sealed class QuoteService(
             else if (request.Status != JobStatus.QuoteDraft) blockers.Add("The request is not in the quote drafting stage.");
             else AddUnpriced(quote, blockers);
         }
+
+        if (numbers is not null && quote is { IsEditable: true, HasProposalNumber: true }
+            && await numbers.WhyRefusedAsync(request, quote.ProposalNumber, cancellationToken) is { } taken)
+            blockers.Add(taken);
 
         var plan = await deliveryService.PlanAsync(request, quote, accepting ? OutboundEmailKind.Accept : OutboundEmailKind.Offer, ToDraft(email), cancellationToken);
         blockers.AddRange(plan.Blockers);
@@ -658,7 +693,11 @@ public sealed class QuoteService(
             throw new InvalidOperationException("Only the current open quote can be accepted.");
         if (quote.IsSent ? !IsWaitingForClient(request.Status) : request.Status != JobStatus.QuoteDraft)
             throw new InvalidOperationException("The request is not in the right stage to accept this quote.");
-        if (!quote.IsSent) EnsureAllItemsPriced(quote);
+        if (!quote.IsSent)
+        {
+            EnsureAllItemsPriced(quote);
+            await TakeNumberAsync(request, quote, actorId, cancellationToken);
+        }
 
         // A draft that is accepted is sent at the same time, so it is kept with what the email carried; one already sent keeps what it was sent with.
         var content = quote.IsSent ? null : await CaptureContentAsync(quote, request, cancellationToken);

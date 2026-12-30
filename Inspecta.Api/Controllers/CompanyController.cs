@@ -2,6 +2,7 @@ using Inspecta.Api.Authorization;
 using Inspecta.Application.Authorization;
 using Inspecta.Application.Contracts.Companies;
 using Inspecta.Application.Contracts.Company;
+using Inspecta.Application.Contracts.Quotations;
 using Inspecta.Application.Exceptions;
 using Inspecta.Application.Interfaces;
 using Inspecta.Application.Services;
@@ -13,7 +14,8 @@ namespace Inspecta.Api.Controllers;
 [ApiController]
 [Route("api/v1/company")]
 public sealed class CompanyController(
-    ICompanyService companies, ICompanyProfileService profiles, IQuotationContentService quotationContent, VerificationDomainService verificationDomains) : ControllerBase
+    ICompanyService companies, ICompanyProfileService profiles, IQuotationContentService quotationContent,
+    QuotationNumberService quotationNumbers, VerificationDomainService verificationDomains) : ControllerBase
 {
     /// <summary>The caller's company. The platform owner names it with <c>companyId</c>.</summary>
     [HttpGet]
@@ -77,6 +79,28 @@ public sealed class CompanyController(
     public async Task<ActionResult<QuotationContentResponse>> SaveQuotationContent(
         SaveQuotationContentRequest request, [FromQuery] Guid? companyId, CancellationToken cancellationToken) =>
         Ok(await quotationContent.SaveAsync(Resolve(companyId), request, User.GetUserId(), cancellationToken));
+
+    /// <summary>How the company writes its quotation numbers, and the number that would be suggested now. All empty while it was never set.</summary>
+    [HttpGet("quotation-number-format")]
+    [RequirePermission(Permissions.CompanyEditQuotationContent)]
+    [ProducesResponseType<QuotationNumberFormatResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<QuotationNumberFormatResponse>> GetQuotationNumberFormat([FromQuery] Guid? companyId, CancellationToken cancellationToken) =>
+        Ok(await quotationNumbers.GetFormatAsync(Resolve(companyId), cancellationToken));
+
+    /// <summary>Set how the company writes its quotation numbers and where they start: coordinators are offered the next one from then on.</summary>
+    /// <remarks>
+    /// <c>pattern</c> has <c>{number}</c> once, and optionally <c>{year}</c>, <c>{yy}</c> or <c>{month}</c>, for example <c>INT/{number}/{year} rev01</c>.
+    /// Numbers that are already used are skipped and no quotation changes. A format that cannot work is <c>400 bad_request</c> with the reason.
+    /// </remarks>
+    [HttpPut("quotation-number-format")]
+    [RequirePermission(Permissions.CompanyEditQuotationContent)]
+    [ProducesResponseType<QuotationNumberFormatResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<QuotationNumberFormatResponse>> SaveQuotationNumberFormat(
+        SaveQuotationNumberFormatRequest request, [FromQuery] Guid? companyId, CancellationToken cancellationToken) =>
+        Ok(await quotationNumbers.SaveFormatAsync(Resolve(companyId), request, User.GetUserId(), cancellationToken));
 
     /// <summary>The addresses the company's certificates can point to (the QR code opens <c>https://{host}/verify/{code}</c>), the primary one first.</summary>
     /// <remarks>

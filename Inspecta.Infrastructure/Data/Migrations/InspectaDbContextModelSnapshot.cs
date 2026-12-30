@@ -1638,6 +1638,39 @@ namespace Inspecta.Infrastructure.Data.Migrations
                     b.ToTable("QuotationDrafts");
                 });
 
+            modelBuilder.Entity("Inspecta.Domain.Entities.QuotationNumberFormat", b =>
+                {
+                    b.Property<Guid>("ManagerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("MinDigits")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Pattern")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<bool>("RestartsEachYear")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("StartAt")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StartYear")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ManagerId");
+
+                    b.ToTable("QuotationNumberFormats");
+                });
+
             modelBuilder.Entity("Inspecta.Domain.Entities.Quote", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2161,6 +2194,42 @@ namespace Inspecta.Infrastructure.Data.Migrations
                     b.HasKey("Hash");
 
                     b.ToTable("SignatureImages");
+                });
+
+            modelBuilder.Entity("Inspecta.Domain.Entities.TakenQuotationNumber", b =>
+                {
+                    b.Property<Guid>("ManagerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("Sequence")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("SequenceYear")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("TakenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("TakenById")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ManagerId", "Key");
+
+                    b.HasIndex("RequestId");
+
+                    b.ToTable("TakenQuotationNumbers");
                 });
 
             modelBuilder.Entity("Inspecta.Domain.Entities.AppUser", b =>

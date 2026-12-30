@@ -51,7 +51,8 @@ public sealed record QuoteResponse(
     string? Subject = null,
     string? HeaderTitle = null,
     string? SuggestedSubject = null,
-    QuoteClientDetails? ClientDetails = null);
+    QuoteClientDetails? ClientDetails = null,
+    string? ProposalNumberReplaced = null);
 
 /// <summary>The client's details on the cover; an empty one prints a dash.</summary>
 public sealed record QuoteClientDetails(string? Phone, string? Email, string? Address);

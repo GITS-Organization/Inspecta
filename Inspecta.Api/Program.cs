@@ -92,6 +92,8 @@ builder.Services.AddScoped<IRequestRepository, EfRequestRepository>();
 builder.Services.AddScoped<IClientMailRuleRepository, EfClientMailRuleRepository>();
 builder.Services.AddScoped<ICompanyProfileRepository, EfCompanyProfileRepository>();
 builder.Services.AddScoped<ICompanyQuotationContentRepository, EfCompanyQuotationContentRepository>();
+builder.Services.AddScoped<IQuotationNumberRepository, EfQuotationNumberRepository>();
+builder.Services.AddScoped<QuotationNumberService>();
 builder.Services.AddScoped<ICompanyVerificationDomainRepository, EfCompanyVerificationDomainRepository>();
 builder.Services.AddScoped<VerificationDomainService>();
 builder.Services.AddScoped<QuotationContentService>();
