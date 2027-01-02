@@ -39,7 +39,8 @@ internal static class RequestResponseMapper
         CanAssignWithoutQuotation: request.CanAssignWithoutQuotation,
         ManDayDays: request.ManDayDays,
         ReviewerId: request.ReviewerId,
-        ReviewerName: reviewerName);
+        ReviewerName: reviewerName,
+        CanAssignBeforeQuotation: request.CanAssignBeforeQuotation);
 
     // The kind and the standard of inspection follow from the machine's name in the catalogue.
     public static RequestItemResponse MapItem(RequestItem item)

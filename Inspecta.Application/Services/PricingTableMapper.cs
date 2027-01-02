@@ -121,7 +121,7 @@ internal static class PricingTableMapper
         if (!quote.IsEditable || !quote.HasPricingTable) return [];
         var warnings = new List<string>();
         if (quote.GetScopeOfWork().Count == 0) warnings.Add("The scope of work is empty: its page will show only the title.");
-        if (request.ManDayDays is > 0 && !quote.GetItems().Any(item => NamesAManDay(item.Description)))
+        if ((request.ManDayDays is > 0 || request.QuotationIsSeparate) && !quote.GetItems().Any(item => NamesAManDay(item.Description)))
             warnings.Add("The request asks for a man day and the table has no row for it.");
         return warnings;
     }

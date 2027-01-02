@@ -45,4 +45,9 @@ public sealed record CreateManDayRequest
     /// <summary>What the client asked for, and anything the inspector should know.</summary>
     [MaxLength(2000)]
     public string? Note { get; init; }
+
+    /// <summary>
+    /// <c>true</c> opens the man day's quotation as a draft beside the job, to be priced and sent at any time. Left out or <c>false</c>: no quotation.
+    /// </summary>
+    public bool? PrepareQuotation { get; init; }
 }

@@ -17,8 +17,11 @@ public sealed class InspectionRequestService(
     IQuoteRepository? quoteRepository = null,
     ITransactionRunner? transactions = null,
     ICompanyGate? companyGate = null,
-    IReviewerService? reviewers = null) : IInspectionRequestService
+    IReviewerService? reviewers = null,
+    ICompanyBrandingProvider? companyBranding = null) : IInspectionRequestService
 {
+    private readonly QuoteDraftBuilder drafts = new(requestRepository, companyBranding);
+
     public async Task<RequestResponse> CreateAsync(
         CreateInspectionRequest request,
         Guid coordinatorId,
@@ -61,12 +64,16 @@ public sealed class InspectionRequestService(
         await UseReviewerAsync(manDay, teamId, request.ReviewerId, cancellationToken);
         if (reviewers is not null && manDay.ReviewerId is null)
             throw new AuthException("no_reviewer", "The company has no active technical manager to review the certificates. Create one first.", 409);
+        // The placeholder quotation puts the job in the quotation queue, where the inspector and the coordinator find it.
+        var placeholder = Quote.CreateAccepted(manDay.Id, actorId, "MD", client.Name, "Man day");
+        var draft = request.PrepareQuotation is true ? await drafts.BuildAsync(manDay, [], null, null, actorId, cancellationToken) : null;
+        if (draft is not null) placeholder.StandBeside();
         async Task<bool> Save()
         {
             await requestRepository.AddAsync(manDay, cancellationToken);
-            // The placeholder quotation puts the job in the quotation queue, where the inspector and the coordinator find it.
-            if (quoteRepository is not null)
-                await quoteRepository.AddAsync(Quote.CreateAccepted(manDay.Id, actorId, "MD", client.Name, "Man day"), cancellationToken);
+            if (quoteRepository is null) return true;
+            await quoteRepository.AddAsync(placeholder, cancellationToken);
+            if (draft is not null) await quoteRepository.AddAsync(draft, cancellationToken);
             return true;
         }
 
@@ -473,9 +480,33 @@ public sealed class InspectionRequestService(
             throw new InvalidOperationException("The selected inspector is on leave at the scheduled time.");
 
         await ApplyReviewerAsync(request, reviewerId, actorId, role, cancellationToken);
-        request.AssignInspector(inspectorId, scheduledAt, actorId, note);
-        await requestRepository.SaveAsync(request, cancellationToken);
+        if (request.CanAssignBeforeQuotation) await AssignBeforeQuotationAsync(request, inspectorId, scheduledAt, actorId, note, cancellationToken);
+        else
+        {
+            request.AssignInspector(inspectorId, scheduledAt, actorId, note);
+            await requestRepository.SaveAsync(request, cancellationToken);
+        }
+
         return RequestResponseMapper.Map(request, await ReviewerNameAsync(request, cancellationToken));
+    }
+
+    // A man day that is still being priced: the job goes to the inspector now and its draft stays open beside it. Like every job without an accepted
+    // quotation, a placeholder keeps it in the queue.
+    private async Task AssignBeforeQuotationAsync(
+        InspectionRequest request, Guid inspectorId, DateTimeOffset scheduledAt, Guid actorId, string? note, CancellationToken cancellationToken)
+    {
+        request.AssignBeforeQuotation(inspectorId, scheduledAt, actorId, note);
+        var placeholder = Quote.CreateAccepted(request.Id, actorId, "MD", request.ClientName, "Man day");
+        placeholder.StandBeside();
+        async Task<bool> Save()
+        {
+            await requestRepository.SaveAsync(request, cancellationToken);
+            if (quoteRepository is not null) await quoteRepository.AddAsync(placeholder, cancellationToken);
+            return true;
+        }
+
+        if (transactions is null) await Save();
+        else await transactions.RunAsync(Save, cancellationToken);
     }
 
     /// <summary>

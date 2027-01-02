@@ -24,6 +24,8 @@ public sealed class QuoteService(
     IQuotationContentProvider? quotationContent = null,
     QuotationNumberService? numbers = null) : IQuoteService
 {
+    private readonly QuoteDraftBuilder drafts = new(requestRepository, companyBranding);
+
     public async Task<IReadOnlyList<QuoteResponse>> ListAsync(
         Guid requestId,
         Guid actorId,
@@ -231,9 +233,47 @@ public sealed class QuoteService(
     // The first offer is quote_sent; a revision (the second or later) is a counter offer.
     private static JobStatus SentStatusOf(Quote quote) => quote.Version > 1 ? JobStatus.CounterOfferSent : JobStatus.QuoteSent;
 
+    // The quotation of a man day has its own state (see InspectionRequest.QuotationIsSeparate): the three below read it from the quotation and leave
+    // the job where it is. Every other request moves together with its quotation.
+    private static bool CanPrepare(InspectionRequest request) => request.QuotationIsSeparate || request.Status == JobStatus.QuoteDraft;
+
+    private static bool IsWaiting(InspectionRequest request, Quote quote) =>
+        request.QuotationIsSeparate ? quote is { Status: QuoteStatus.Open, IsSent: true } : IsWaitingForClient(request.Status);
+
+    private static void Move(InspectionRequest request, JobStatus status, Guid actorId, string? note = null)
+    {
+        if (!request.QuotationIsSeparate) request.TransitionTo(status, actorId, note);
+    }
+
+    /// <summary>
+    /// What a new quotation of a man day goes on from: the one the client has now (replaced by the new one) or has refused, or nothing for the first.
+    /// The placeholder of the job steps aside for it.
+    /// </summary>
+    private async Task<Quote?> PrepareSeparateAsync(IReadOnlyList<Quote> existing, CancellationToken cancellationToken)
+    {
+        var quotes = existing.Where(quote => quote is { IsPlaceholder: false, IsCurrent: true }).ToList();
+        if (quotes.Any(quote => quote.Status == QuoteStatus.Accepted))
+            throw new AuthException("already_accepted", "The client already accepted the quotation of this man day.", 409);
+
+        if (existing.FirstOrDefault(quote => quote is { IsPlaceholder: true, Version: > 0 }) is { } placeholder)
+            (await quoteRepository.GetByIdAsync(placeholder.Id, cancellationToken))?.StandBeside();
+
+        var previous = quotes.MaxBy(quote => quote.Version) is { } latest ? await quoteRepository.GetByIdAsync(latest.Id, cancellationToken) : null;
+        if (previous?.Status == QuoteStatus.Open) previous.Supersede();
+        return previous;
+    }
+
+    // The accepted quotation of a man day takes the place of the placeholder that kept the job in the queue.
+    private async Task ReplacePlaceholderAsync(InspectionRequest request, Quote accepted, CancellationToken cancellationToken)
+    {
+        if (!request.QuotationIsSeparate) return;
+        foreach (var placeholder in (await quoteRepository.ListForRequestAsync(request.Id, cancellationToken)).Where(quote => quote is { IsPlaceholder: true, IsCurrent: true }))
+            (await quoteRepository.GetByIdAsync(placeholder.Id, cancellationToken))?.GiveWayTo(accepted);
+    }
+
     /// <summary>
     /// Opens a quotation. From a sent, still open quotation this is a counter offer: a new revision that starts with
-    /// the previous prices and replaces it.
+    /// the previous prices and replaces it. A man day can get its quotation at any stage of the job.
     /// </summary>
     public async Task<QuoteResponse> CreateAsync(
         Guid requestId,
@@ -243,7 +283,7 @@ public sealed class QuoteService(
         CancellationToken cancellationToken = default)
     {
         var request = await LoadRequestAsync(requestId, actorId, role, tracking: true, manage: true, cancellationToken);
-        if (request.Status is not (JobStatus.RequestReceived or JobStatus.QuoteDraft) && !IsWaitingForClient(request.Status))
+        if (!request.QuotationIsSeparate && request.Status is not (JobStatus.RequestReceived or JobStatus.QuoteDraft) && !IsWaitingForClient(request.Status))
             throw new InvalidOperationException("A quote can only be prepared for a new request, or revised while the client has not answered.");
 
         var existingQuotes = await quoteRepository.ListForRequestAsync(requestId, cancellationToken);
@@ -251,7 +291,9 @@ public sealed class QuoteService(
             throw new InvalidOperationException("This request already has a quotation being prepared.");
 
         Quote? previous = null;
-        if (IsWaitingForClient(request.Status))
+        if (request.QuotationIsSeparate)
+            previous = await PrepareSeparateAsync(existingQuotes, cancellationToken);
+        else if (IsWaitingForClient(request.Status))
         {
             var latest = existingQuotes.OrderBy(quote => quote.Version).LastOrDefault();
             previous = latest is null ? null : await quoteRepository.GetByIdAsync(latest.Id, cancellationToken);
@@ -261,9 +303,9 @@ public sealed class QuoteService(
         }
 
         if (request.Status != JobStatus.QuoteDraft)
-            request.TransitionTo(JobStatus.QuoteDraft, actorId);
+            Move(request, JobStatus.QuoteDraft, actorId);
 
-        var quote = await BuildNewDraftAsync(request, existingQuotes, previous, createRequest.ValidForDays, actorId, cancellationToken);
+        var quote = await drafts.BuildAsync(request, existingQuotes, previous, createRequest.ValidForDays, actorId, cancellationToken);
         await quoteRepository.AddAsync(quote, cancellationToken);
         return await MapAsync(quote, request, canManage: true, cancellationToken);
     }
@@ -298,7 +340,7 @@ public sealed class QuoteService(
     {
         var request = await LoadRequestAsync(requestId, actorId, role, tracking: true, manage: true, cancellationToken);
         var sent = await LoadQuoteAsync(requestId, quoteId, cancellationToken);
-        if (!IsWaitingForClient(request.Status) || sent.Status != QuoteStatus.Open || !sent.IsSent || !sent.IsCurrent)
+        if (!IsWaiting(request, sent) || sent.Status != QuoteStatus.Open || !sent.IsSent || !sent.IsCurrent)
             throw new InvalidOperationException("Only the current sent quotation, while the client has not accepted or rejected it, can be taken back.");
 
         var existingQuotes = await quoteRepository.ListForRequestAsync(requestId, cancellationToken);
@@ -306,8 +348,8 @@ public sealed class QuoteService(
             throw new InvalidOperationException("This request already has a quotation being prepared.");
 
         sent.Supersede();
-        request.TransitionTo(JobStatus.QuoteDraft, actorId);
-        var quote = await BuildNewDraftAsync(request, existingQuotes, sent, null, actorId, cancellationToken);
+        Move(request, JobStatus.QuoteDraft, actorId);
+        var quote = await drafts.BuildAsync(request, existingQuotes, sent, null, actorId, cancellationToken);
         await quoteRepository.AddAsync(quote, cancellationToken);
         return await MapAsync(quote, request, canManage: true, cancellationToken);
     }
@@ -357,7 +399,7 @@ public sealed class QuoteService(
         {
             if (request.Status != JobStatus.QuoteDraft)
                 request.TransitionTo(JobStatus.QuoteDraft, actorId);
-            draft = await BuildNewDraftAsync(request, existingQuotes, null, null, actorId, cancellationToken);
+            draft = await drafts.BuildAsync(request, existingQuotes, null, null, actorId, cancellationToken);
         }
 
         // One save for the request, its item changes, the new machines and the quotation.
@@ -368,70 +410,11 @@ public sealed class QuoteService(
         return RequestResponseMapper.Map(request) with { Quotation = await MapAsync(draft, request, canManage: true, cancellationToken) };
     }
 
-    private async Task<Quote> BuildNewDraftAsync(
-        InspectionRequest request,
-        IReadOnlyList<Quote> existingQuotes,
-        Quote? previous,
-        int? requestedValidForDays,
-        Guid actorId,
-        CancellationToken cancellationToken)
-    {
-        var version = existingQuotes.Select(quote => quote.Version).DefaultIfEmpty(0).Max() + 1;
-        var validForDays = requestedValidForDays ?? previous?.ValidForDays ?? Quote.DefaultValidForDays;
-        var clientName = string.IsNullOrWhiteSpace(request.ClientName) ? null : request.ClientName;
-        var items = previous is null ? QuoteLines(request, _ => null, null) : LinesOf(previous, request);
-        var sourceEmail = previous is null ? await requestRepository.GetEmailAsync(request.Id, cancellationToken) : null;
-        var contactName = previous?.ContactName ?? sourceEmail?.FromName;
-        var quote = Quote.Create(
-            request.Id,
-            version,
-            0,
-            DateTimeOffset.UtcNow.AddDays(validForDays),
-            actorId,
-            requestNumber: previous is null ? null : Quote.NextRevisionNumber(previous.ProposalNumber, version),
-            clientName: clientName,
-            quotationNumber: previous?.QuotationNumber,
-            contactName: contactName);
-        quote.SetDraftDetails(
-            items,
-            previous?.Message,
-            Summarize(request),
-            clientName,
-            previous?.GetNotes() ?? QuotationDefaults.NotesFor(companyBranding is null ? null : await companyBranding.GetAsync(request.ManagerId, cancellationToken)),
-            previous?.GetScopeOfWork(),
-            validForDays);
-        // A revision starts from the previous discount, like prices and notes; the coordinator can change it.
-        if (previous is { DiscountPercent: > 0m })
-            quote.SetDiscount(previous.DiscountPercent);
-        if (previous is not null)
-        {
-            quote.SetVat(previous.VatPercent);
-            quote.CopyCoverFrom(previous);
-            quote.SetCurrency(previous.Currency);
-            if (previous.GetPricingHeadings() is { } headings) quote.SetPricingHeadings(headings);
-        }
-
-        return quote;
-    }
-
     private static void RefreshDraftItems(Quote draft, InspectionRequest request) => draft.SetDraftDetails(
-        LinesOf(draft, request),
+        QuoteDraftBuilder.LinesOf(draft, request),
         draft.Message,
-        Summarize(request),
+        QuoteDraftBuilder.Summarize(request),
         string.IsNullOrWhiteSpace(request.ClientName) ? null : request.ClientName);
-
-    // The lines a quotation goes on with: a written table is taken as it is; otherwise they follow the request's items, and the ones already priced
-    // keep their price.
-    private static IReadOnlyList<QuoteItem> LinesOf(Quote quote, InspectionRequest request)
-    {
-        var lines = quote.GetItems();
-        if (quote.HasPricingTable) return lines;
-        var prices = lines
-            .Where(item => item.RequestItemId is not null)
-            .ToDictionary(item => item.RequestItemId!.Value, item => item.UnitPricePiastres);
-        return QuoteLines(
-            request, item => prices.TryGetValue(item.Id, out var price) ? price : null, lines.FirstOrDefault(line => line.IsManDay)?.UnitPricePiastres);
-    }
 
     public async Task<QuoteResponse> UpdateAsync(
         Guid requestId,
@@ -445,7 +428,7 @@ public sealed class QuoteService(
         var quote = await LoadQuoteAsync(requestId, quoteId, cancellationToken);
         if (!quote.IsEditable)
             throw new InvalidOperationException("Only an open quote that was not sent can be edited.");
-        if (request.Status != JobStatus.QuoteDraft)
+        if (!CanPrepare(request))
             throw new InvalidOperationException("The request is not in the quote drafting stage.");
 
         // Checked first, so a wrong discount changes nothing.
@@ -454,6 +437,9 @@ public sealed class QuoteService(
         if (update.Table is null && quote.HasPricingTable)
             throw new AuthException(
                 "pricing_table_used", "This quotation has a written pricing table. Reload the page to edit it: this older screen would erase it.", 409);
+        if (update.Table is null && request.QuotationIsSeparate)
+            throw new AuthException(
+                "pricing_table_required", "The quotation of a man day is written in the pricing table. This older screen cannot save it.", 409);
         var table = update.Table is null ? null : PricingTableMapper.Read(update.Table, quote, request);
         var items = table?.Items ?? PricedLines(request, update);
         var shown = await ClientDetailsAsync(quote, request, cancellationToken);
@@ -465,7 +451,7 @@ public sealed class QuoteService(
         quote.SetDraftDetails(
             items,
             update.Message,
-            Summarize(request),
+            QuoteDraftBuilder.Summarize(request),
             string.IsNullOrWhiteSpace(request.ClientName) ? null : request.ClientName,
             update.Notes,
             update.ScopeOfWork,
@@ -569,7 +555,7 @@ public sealed class QuoteService(
         var quote = await LoadQuoteAsync(requestId, quoteId, cancellationToken);
         if (!quote.IsEditable)
             throw new InvalidOperationException("Only an open quote that was not sent can be sent.");
-        if (request.Status != JobStatus.QuoteDraft)
+        if (!CanPrepare(request))
             throw new InvalidOperationException("The request is not in the quote drafting stage.");
         EnsureAllItemsPriced(quote);
         await TakeNumberAsync(request, quote, actorId, cancellationToken);
@@ -581,7 +567,7 @@ public sealed class QuoteService(
         // What is kept is what the PDF in the email really printed: for an email an earlier attempt already sent (its save was lost) that is what that
         // email was drawn from, not a fresh capture of content that may have been edited since.
         quote.Send(delivered?.ContentSnapshotJson ?? content?.ToJson());
-        request.TransitionTo(SentStatusOf(quote), actorId);
+        Move(request, SentStatusOf(quote), actorId);
 
         // A new offer is out: what the client wrote about the previous one is cleared.
         await ClearRepliesAsync(request, cancellationToken);
@@ -612,13 +598,13 @@ public sealed class QuoteService(
         if (accepting)
         {
             if (quote.Status != QuoteStatus.Open || !quote.IsCurrent) blockers.Add("Only the current open quote can be accepted.");
-            else if (quote.IsSent ? !IsWaitingForClient(request.Status) : request.Status != JobStatus.QuoteDraft) blockers.Add("The request is not in the right stage to accept this quote.");
+            else if (quote.IsSent ? !IsWaiting(request, quote) : !CanPrepare(request)) blockers.Add("The request is not in the right stage to accept this quote.");
             else if (!quote.IsSent) AddUnpriced(quote, blockers);
         }
         else
         {
             if (!quote.IsEditable) blockers.Add("Only an open quote that was not sent can be sent.");
-            else if (request.Status != JobStatus.QuoteDraft) blockers.Add("The request is not in the quote drafting stage.");
+            else if (!CanPrepare(request)) blockers.Add("The request is not in the quote drafting stage.");
             else AddUnpriced(quote, blockers);
         }
 
@@ -702,7 +688,7 @@ public sealed class QuoteService(
         var quote = await LoadQuoteAsync(requestId, quoteId, cancellationToken);
         if (quote.Status != QuoteStatus.Open || !quote.IsCurrent)
             throw new InvalidOperationException("Only the current open quote can be accepted.");
-        if (quote.IsSent ? !IsWaitingForClient(request.Status) : request.Status != JobStatus.QuoteDraft)
+        if (quote.IsSent ? !IsWaiting(request, quote) : !CanPrepare(request))
             throw new InvalidOperationException("The request is not in the right stage to accept this quote.");
         if (!quote.IsSent)
         {
@@ -717,12 +703,13 @@ public sealed class QuoteService(
         if (!quote.IsSent)
         {
             quote.Send(delivered?.ContentSnapshotJson ?? content?.ToJson());
-            request.TransitionTo(SentStatusOf(quote), actorId);
+            Move(request, SentStatusOf(quote), actorId);
         }
 
         quote.RecordClientDecision(QuoteStatus.Accepted);
         await AddInvoiceAsync(request, quote, actorId, cancellationToken);
-        request.TransitionTo(JobStatus.Unassigned, actorId);
+        await ReplacePlaceholderAsync(request, quote, cancellationToken);
+        Move(request, JobStatus.Unassigned, actorId);
         await ClearRepliesAsync(request, cancellationToken);
         await quoteRepository.SaveAsync(cancellationToken);
         return await MapAsync(quote, request, canManage: true, cancellationToken);
@@ -746,8 +733,13 @@ public sealed class QuoteService(
             QuoteStatus.Rejected => JobStatus.QuoteRejected,
             _ => throw new ArgumentException("Decision must be accepted or rejected.", nameof(decision))
         };
-        if (decision.Decision == QuoteStatus.Accepted) await AddInvoiceAsync(request, quote, actorId, cancellationToken);
-        request.TransitionTo(status, actorId, decision.Note);
+        if (decision.Decision == QuoteStatus.Accepted)
+        {
+            await AddInvoiceAsync(request, quote, actorId, cancellationToken);
+            await ReplacePlaceholderAsync(request, quote, cancellationToken);
+        }
+
+        Move(request, status, actorId, decision.Note);
         await ClearRepliesAsync(request, cancellationToken);
         await quoteRepository.SaveAsync(cancellationToken);
         return await MapAsync(quote, request, canManage: true, cancellationToken);
@@ -796,7 +788,7 @@ public sealed class QuoteService(
     private static IReadOnlyList<QuoteItem> PricedLines(InspectionRequest request, UpdateQuoteRequest update)
     {
         var prices = MatchPricesToRequestItems(request, update.Items ?? throw new ArgumentException("Send the pricing table, or the price of every item."));
-        return QuoteLines(request, item => prices[item.Id], update.ManDayPricePiastres);
+        return QuoteDraftBuilder.QuoteLines(request, item => prices[item.Id], update.ManDayPricePiastres);
     }
 
     // Every request item must be priced exactly once, and nothing else may appear.
@@ -821,27 +813,6 @@ public sealed class QuoteService(
 
         return submitted.ToDictionary(item => item.RequestItemId, item => item.UnitPricePiastres);
     }
-
-    private static QuoteItem ToQuoteItem(RequestItem item, long? unitPricePiastres) => QuoteItem.Create(
-        item.Id,
-        item.Type ?? item.Name,
-        item.Quantity,
-        unitPricePiastres,
-        Quote.DefaultPricingUnit,
-        item.Name,
-        item.PrNumber);
-
-    // The lines of a quotation: one for each machine of the request, then the man day when the request asks for one.
-    private static QuoteItem[] QuoteLines(InspectionRequest request, Func<RequestItem, long?> priceOf, long? manDayPricePiastres)
-    {
-        var lines = request.Items.Select(item => ToQuoteItem(item, priceOf(item))).ToList();
-        if (request.ManDayDays is > 0 and var days) lines.Add(QuoteItem.ManDay(days, manDayPricePiastres));
-        return lines.ToArray();
-    }
-
-    private static string Summarize(InspectionRequest request) =>
-        string.Join(", ", request.Items.Select(item => $"{item.Name} x {item.Quantity}")
-            .Concat(request.ManDayDays is > 0 and var days ? [$"{QuoteItem.ManDayType} x {days}"] : []));
 
     private async Task<QuoteResponse> MapAsync(Quote quote, InspectionRequest request, bool canManage, CancellationToken cancellationToken) =>
         Map(
