@@ -40,7 +40,8 @@ public static class WorkflowDocs
         [Key<RequestsController>(nameof(RequestsController.CreateManDay))] = new(1.15, "Step 1b2 · Create a man day",
             """
             **When:** a client phones or emails asking for an inspector on a day, with no list of machines. **Who:** the coordinator (the technical manager and Admin too).
-            **How:** `POST /requests/man-day` with `clientId` (a registered client), `inspectorId`, `scheduledAt` (the day), an optional `location` (the client's when left out) and `note`. There is **no quotation**: the job is created `assigned` with `kind: man_day` and no machines, and shows in the Quotation queue for the inspector and the coordinator. The inspector starts it (queue step 5), adds the machines found on site (queue step 8c; new ones are registered for the client at once) and certifies them. The inspector must belong to the client's team and not be on leave.
+            **How:** `POST /requests/man-day` with `clientId` (a registered client), `inspectorId`, `scheduledAt` (the day), an optional `location` (the client's when left out) and `note`. The job is created `assigned` with `kind: man_day` and no machines, and shows in the Quotation queue for the inspector and the coordinator. The inspector starts it (queue step 5), adds the machines found on site (queue step 8c; new ones are registered for the client at once) and certifies them. The inspector must belong to the client's team and not be on leave.
+            **Quotation:** `prepareQuotation: true` also opens its quotation as a draft with one "Man day" row; left out, there is no quotation (one can be opened at any time with step 11). The quotation has its own life: price it (step 7), send it (step 9) and record the answer whenever you like, before, during or after the inspection; **none of it moves the job**. The invoice is made when the client accepts. A man day has no original email, so type the client's address in `sentTo`; without one the quotation is only marked as sent. When no quotation is needed: step 11d.
             """),
         [Key<RequestsController>(nameof(RequestsController.Summary))] = new(1.2, "Step 1c · Tab counts",
             "**How:** `GET /requests/summary` returns the number of requests, maybe emails and requests per status, for the tab badges."),
@@ -70,13 +71,18 @@ public static class WorkflowDocs
             **When:** the coordinator wants to pick a quotation to work on.
             **How:** `GET /quotations?stage=draft` for the ones still being prepared. Other stages: `sent` (waiting for the client), `accepted`, `rejected`. Use `q=` to search and `page`/`pageSize` to page. Only the newest revision of each request is shown unless `includeSuperseded=true`.
             Pick a row with `canEdit: true`; its `requestId` and `id` are used by the next steps. After acceptance the same list shows who got the job (`inspectorName`, `scheduledAt`) and can be filtered with `assigned` and `inspectorId` (see the Quotation queue section).
+            Every price comes with its `currency`. `workDoneNotSent: true` marks a man day whose inspection is finished while its quotation is still a draft; `?workDoneNotSent=true` lists only those.
             """),
         [Key<QuotesController>(nameof(QuotesController.Get))] = new(6, "Step 6 · Open a quotation",
-            "**How:** `GET /requests/{requestId}/quotes/{quoteId}` returns the machines with their prices, `missingPrices`, notes, scope, the emails sent for it and `canEdit`."),
+            """
+            **How:** `GET /requests/{requestId}/quotes/{quoteId}` returns the pricing **`table`** (`headings`, `rows`, `currency` and the `currencies` to choose from, `rowsWithoutAmount`), notes, scope, the emails sent for it and `canEdit`. `table.isSaved` is false until a table was saved once; the rows then come from the machines of the request.
+            `machinesToAdd`: the machines of the job that have no row yet, to offer as ready rows. `suggestedScope`: what the scope box starts with. Neither is saved by itself. `currency` is the currency of every amount of the quotation.
+            """),
         [Key<QuotesController>(nameof(QuotesController.Update))] = new(7, "Step 7 · Price the machines and save the draft",
             """
-            **When:** the coordinator enters the price of every machine. Save as often as needed while `canEdit` is true.
-            **How:** send `items` (every machine of the request exactly once, `unitPricePiastres` may stay empty while drafting; 1 EGP = 100 piastres), plus `validForDays`, `scopeOfWork`, `notes`, `message`, `proposalNumber` and `contactName`.
+            **When:** the coordinator writes the prices. Save as often as needed while `canEdit` is true.
+            **How:** send the whole **`table`**: `rows` (1 to 100), each with a free `description`, `unit` and `quantity` (text), a price as `unitPricePiastres` or `unitPriceText`, and, only when it is not quantity times price, `amountPiastres` or a word in `amountText` (such as "Included", which counts as 0). `requestItemId` links a row to a machine of the job. `headings`: the five editable column titles; the last column is always the amount. `currency`: one for the whole quotation. Headings or currency left out keep what is there. A row may wait without an amount, but sending needs one in every row. Plus `validForDays`, `scopeOfWork`, `notes`, `message`, `proposalNumber` and `contactName`.
+            **The earlier way** still works while no table was saved (`409 pricing_table_used` after that, `409 pricing_table_required` for a man day): send `items` (every machine of the request exactly once, `unitPricePiastres` may stay empty while drafting; 1 EGP = 100 piastres), plus `validForDays`, `scopeOfWork`, `notes`, `message`, `proposalNumber` and `contactName`.
             **Man day:** when the request asks for a man day (`manDayDays`), the quotation has one more line (`type: "Man day"`, `pricingUnit: "Per Day"`, `quantity` = the days, no `requestItemId`): price it with `manDayPricePiastres` (price of one day). It is part of the total, the PDF and the email, and must be priced before sending.
             **Result:** the total is calculated by the server; `missingPrices` lists the machines still without a price.
             """),
@@ -117,6 +123,10 @@ public static class WorkflowDocs
             **When:** the client answered a sent quotation by email (the request is `client_countered`) but the answer changes nothing: a thank-you, a question already answered.
             **How:** `POST /requests/{requestId}/quotes/{quoteId}/dismiss-reply` (no body). The replies are cleared, marked read, and the request goes back to waiting for the client: `quote_sent` (`counter_offer_sent` for a revision). `409` when there is no reply to dismiss. Accepting, rejecting or sending the next offer clears the replies too.
             **How the replies arrive:** an email that **replies to a quotation email we sent** is not imported as a new request or maybe. It is kept with the request and shows in `clientReplies` of the current quotation (`GET /requests/{requestId}/quotes/{quoteId}`: `fromAddress`, `fromName`, `subject`, `receivedAt`, the new `text`, the `html` and the attachments' names). The request goes to `client_countered` (any other stage only gets `hasUnreadClientReply: true`). Out-of-office replies and bounces are ignored. Then: take the quotation back (step 11b), accept (step 10), reject (step 12) or dismiss it (this step).
+            """),
+        [Key<QuotesController>(nameof(QuotesController.NotNeeded))] = new(11.3, "Step 11d · A man day that needs no quotation",
+            """
+            **When:** the coordinator decides that a man day's draft will never be sent. **How:** `POST /requests/{requestId}/quotes/{quoteId}/not-needed` (no body). The draft is closed as `rejected` with `clientReply: "No quotation needed."`, nothing is emailed, there is no invoice and the job goes on. `409 not_a_man_day_draft` for a quotation that was sent or for any other request. Changed your mind: `POST /requests/{requestId}/quotes` opens the same draft again, with its rows and number.
             """),
         [Key<RequestsController>(nameof(RequestsController.Reject))] = new(12, "Step 12 · Reject",
             """
@@ -163,7 +173,7 @@ public static class WorkflowDocs
             """),
         [Key<RequestsController>(nameof(RequestsController.Assign))] = new(3, "Queue 3 · Assign the job to an inspector",
             """
-            **When:** the request is `unassigned`. One inspector gets the whole job. It can be called again, while the job has not started (`assigned` or `task_accepted`), to hand it to someone else.
+            **When:** the request is `unassigned`, or its quotation is still being prepared and it asks for a man day (`canAssignBeforeQuotation: true`): it then becomes `kind: man_day` and its draft stays open beside the job. One inspector gets the whole job. It can be called again, while the job has not started (`assigned` or `task_accepted`), to hand it to someone else.
             **How:** `POST /requests/{requestId}/assignment` with `inspectorId` (from queue 2), `scheduledAt` and an optional `note`. The request becomes `assigned` and the quotation moves from `status=unassigned` to `status=assigned`. The owning coordinator, a manager or Admin may do it; an inspector from another team or one on leave at that time is refused.
             """),
         [Key<QuotationQueueController>(nameof(QuotationQueueController.ChangeInspectionDate))] = new(4, "Queue 4 · Change the inspection date",
@@ -313,6 +323,7 @@ public static class WorkflowDocs
             - `to` (**the sender of the original request first**, then the client's certificates email), `cc`, `subject` (`Re: ...`, so it stays in the same thread) and `body`: a greeting, one block per certificate (machine, certificate number, **Satisfactory/Unsatisfactory**, examination dates and its check link) and the sign-off. `from` is the coordinator's mailbox.
             - `certificates[]`: every certificate that goes in it, with `pdfUrl` to **open it before sending**, `result`, dates and `verifyUrl`; `attachments` are the file names (one ZIP above about 18 MB).
             - `canSend` and `blockers[]`: whether the Send button works and why not (email switched off, no address, mailbox not set up, already delivered). `testEmailTo`: where the test copy goes. `alreadyDelivered`.
+            - `warnings[]`: what is worth knowing and does not stop the delivery (the quotation of this man day was not sent yet).
             The coordinator may change `to`, `cc`, `subject` and `body` and send them back in queue 18.
             """),
         [Key<MachineInspectionController>(nameof(MachineInspectionController.DownloadCertificatesZip))] = new(17, "Queue 17 · Coordinator: download all certificates and QR codes (ZIP)",
