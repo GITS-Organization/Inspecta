@@ -28,7 +28,7 @@ internal sealed class FakeInvoices : IInvoiceRepository
 
     public Task<IReadOnlyList<RevenueRow>> RevenueAsync(DateOnly from, DateOnly to, Guid? managerId, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<RevenueRow>>(Items
-            .SelectMany(invoice => invoice.Payments.Select(payment => new RevenueRow(invoice.ClientId, invoice.ClientName, payment.PaidOn, payment.AmountPiastres)))
+            .SelectMany(invoice => invoice.Payments.Select(payment => new RevenueRow(invoice.ClientId, invoice.ClientName, payment.PaidOn, payment.AmountPiastres, invoice.Currency)))
             .Where(row => row.PaidOn >= from && row.PaidOn <= to).ToList());
 
     public Task SaveAsync(CancellationToken cancellationToken = default)
@@ -72,6 +72,7 @@ public sealed class InvoiceCreationTests
         var invoice = Assert.Single(fixture.Invoices.Items);
         var quote = (await fixture.Quotes.GetByIdAsync(quoteId))!;
         Assert.Equal(quote.Id, invoice.QuoteId);
+        Assert.Equal("EGP", invoice.Currency);
         Assert.Equal(fixture.Request.Id, invoice.RequestId);
         Assert.Equal(quote.TotalWithVatPiastres, invoice.TotalPiastres);
         Assert.Equal(1_200_000 + 4 * 850_000, invoice.TotalPiastres);
@@ -79,6 +80,29 @@ public sealed class InvoiceCreationTests
         Assert.Equal(CoordinatorId, invoice.CreatedBy);
         Assert.Equal(InvoiceStage.Open, invoice.Stage);
         Assert.Equal(InvoiceCalendarToday(), invoice.AcceptedOn);
+    }
+
+    [Fact]
+    public async Task Accepting_a_table_copies_its_rows_to_the_invoice()
+    {
+        var (fixture, quoteId) = await DraftAsync();
+        await fixture.Service.UpdateAsync(fixture.Request.Id, quoteId, CoordinatorId, "coordinator", new UpdateQuoteRequest
+        {
+            ProposalNumber = "INT/417/2026 rev01",
+            Table = QuotationTableTests.Table(
+                QuotationTableTests.Row("Man day for lifting", "3", 450_000, unit: "Day"),
+                QuotationTableTests.Row("Transportation to site", amount: 150_000),
+                QuotationTableTests.Row("Certificates", word: "Included")) with { Currency = "USD" }
+        });
+
+        var quote = await fixture.Service.AcceptAsync(fixture.Request.Id, quoteId, CoordinatorId, "coordinator");
+
+        var invoice = Assert.Single(fixture.Invoices.Items);
+        Assert.Equal("USD", invoice.Currency);
+        Assert.Equal(quote.SubtotalPiastres, invoice.SubtotalPiastres);
+        Assert.Equal(quote.TotalWithVatPiastres, invoice.TotalPiastres);
+        Assert.Equal(["Man day for lifting", "Transportation to site", "Certificates"], invoice.GetItems().Select(item => item.Description));
+        Assert.Equal((0L, "Included"), (invoice.GetItems()[2].TotalPiastres, invoice.GetItems()[2].AmountWord));
     }
 
     [Fact]

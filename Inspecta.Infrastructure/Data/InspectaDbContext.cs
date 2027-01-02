@@ -240,6 +240,7 @@ public sealed class InspectaDbContext(
         invoice.Property(item => item.Stage).HasConversion<string>().HasMaxLength(24);
         invoice.Property(item => item.DiscountPercent).HasPrecision(5, 2);
         invoice.Property(item => item.VatPercent).HasPrecision(5, 2);
+        invoice.Property(item => item.Currency).HasMaxLength(3).IsRequired().HasDefaultValue(Currencies.Default);
         // Every rule method bumps it: two changes made at the same moment cannot both be saved.
         invoice.Property(item => item.RowVersion).IsConcurrencyToken();
         invoice.Ignore(item => item.PaidPiastres);

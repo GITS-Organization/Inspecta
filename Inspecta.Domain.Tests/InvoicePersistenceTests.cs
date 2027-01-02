@@ -16,12 +16,20 @@ public static class InvoiceTestData
     public static readonly Guid Actor = Guid.NewGuid();
 
     public static (Quote Quote, InspectionRequest Request, Invoice Invoice) Make(
-        Guid companyId, long unitPrice = 1_000_000, string client = "Client X", Guid? coordinatorId = null, DateOnly? acceptedOn = null)
+        Guid companyId, long unitPrice = 1_000_000, string client = "Client X", Guid? coordinatorId = null, DateOnly? acceptedOn = null,
+        string? currency = null, IReadOnlyList<QuoteItem>? rows = null)
     {
         var request = InspectionRequest.Create(
             client, "Cairo", null, [RequestItem.Create("Crane", 1)], coordinatorId ?? Guid.NewGuid(), managerId: companyId);
         var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), Actor, clientName: client, requestNumber: "TEST/1/2026 rev01");
         quote.SetDraftDetails([QuoteItem.Create(Guid.NewGuid(), "Crane", 1, unitPrice, "Per Visit", "Crane inspection")], null, null);
+        if (rows is not null)
+        {
+            quote.SetDraftDetails(rows, null, null);
+            quote.SetPricingHeadings(new string?[5]);
+        }
+
+        quote.SetCurrency(currency);
         quote.Send();
         quote.RecordClientDecision(QuoteStatus.Accepted);
         var invoice = Invoice.CreateFor(quote, request, Actor, acceptedOn ?? new DateOnly(2026, 11, 1))!;
@@ -83,6 +91,20 @@ public sealed class InvoicePersistenceTests : IDisposable
         Assert.Equal("Advance", loaded.Payments.Single(item => item.AmountPiastres > 0).Label);
         Assert.Equal(Today, loaded.Payments.Single(item => item.AmountPiastres > 0).PaidOn);
         Assert.Single(loaded.GetItems());
+    }
+
+    [Fact]
+    public void A_dollar_invoice_reads_back_in_dollars_and_a_row_without_a_currency_is_in_pounds()
+    {
+        var (_, _, invoice) = InvoiceTestData.Make(Guid.NewGuid(), currency: "USD");
+        Save(invoice);
+
+        using var db = CreateContext("admin", null);
+        Assert.Equal("USD", db.Invoices.Single().Currency);
+        // Every invoice made before the column existed gets this value.
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT \"notnull\" || dflt_value FROM pragma_table_info('Invoices') WHERE name = 'Currency'";
+        Assert.Equal("1'EGP'", command.ExecuteScalar());
     }
 
     [Fact]

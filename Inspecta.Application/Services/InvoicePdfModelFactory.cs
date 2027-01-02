@@ -15,7 +15,10 @@ public static class InvoicePdfModelFactory
             item.Quantity,
             item.PricingUnit,
             item.UnitPricePiastres,
-            item.TotalPiastres)).ToList();
+            item.TotalPiastres,
+            WrittenQuantity(item),
+            item.Cells?.UnitPriceText,
+            item.AmountWord)).ToList();
         return new InvoicePdfModel(
             invoice.Number,
             InvoiceCalendar.Of(invoice.CreatedAt),
@@ -36,8 +39,14 @@ public static class InvoicePdfModelFactory
             invoice.TotalPiastres,
             invoice.PaidPiastres,
             invoice.BalancePiastres,
-            company);
+            company,
+            invoice.Currency);
     }
+
+    /// <summary>The quantity and unit of a row the coordinator wrote, as <c>3 / Day</c> or only the part there is; null for an earlier line.</summary>
+    public static string? WrittenQuantity(QuoteItem item) => item.Cells is { } cells
+        ? string.Join(" / ", new[] { cells.Quantity, cells.Unit }.Where(part => part is not null))
+        : null;
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

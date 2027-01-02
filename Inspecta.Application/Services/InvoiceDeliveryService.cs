@@ -118,7 +118,7 @@ public sealed class InvoiceDeliveryService(
 
     private static string ComposeBody(Invoice invoice, string? coordinatorName)
     {
-        string Egp(long piastres) => $"{(piastres / 100m).ToString("N2", CultureInfo.InvariantCulture)} EGP";
+        string Money(long piastres) => $"{(piastres / 100m).ToString("N2", CultureInfo.InvariantCulture)} {invoice.Currency}";
         var body = new StringBuilder();
         body.AppendLine("Dears,");
         body.AppendLine("good day,");
@@ -126,11 +126,11 @@ public sealed class InvoiceDeliveryService(
         body.AppendLine($"Please find attached invoice {invoice.Number}" +
             (string.IsNullOrWhiteSpace(invoice.QuotationReference) ? "." : $" for quotation {invoice.QuotationReference}."));
         body.AppendLine();
-        body.AppendLine($"Total: {Egp(invoice.TotalPiastres)}");
+        body.AppendLine($"Total: {Money(invoice.TotalPiastres)}");
         if (invoice.PaidPiastres > 0)
         {
-            body.AppendLine($"Paid so far: {Egp(invoice.PaidPiastres)}");
-            body.AppendLine($"Balance: {Egp(invoice.BalancePiastres)}");
+            body.AppendLine($"Paid so far: {Money(invoice.PaidPiastres)}");
+            body.AppendLine($"Balance: {Money(invoice.BalancePiastres)}");
         }
 
         body.AppendLine();

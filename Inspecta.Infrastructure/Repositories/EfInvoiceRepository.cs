@@ -63,7 +63,7 @@ public sealed class EfInvoiceRepository(InspectaDbContext dbContext) : IInvoiceR
         await dbContext.InvoicePayments.AsNoTracking()
             .Where(payment => payment.PaidOn >= from && payment.PaidOn <= to && (managerId == null || payment.ManagerId == managerId))
             .Join(dbContext.Invoices, payment => payment.InvoiceId, invoice => invoice.Id,
-                (payment, invoice) => new RevenueRow(invoice.ClientId, invoice.ClientName, payment.PaidOn, payment.AmountPiastres))
+                (payment, invoice) => new RevenueRow(invoice.ClientId, invoice.ClientName, payment.PaidOn, payment.AmountPiastres, invoice.Currency))
             .ToListAsync(cancellationToken);
 
     public Task SaveAsync(CancellationToken cancellationToken = default) => dbContext.SaveChangesAsync(cancellationToken);

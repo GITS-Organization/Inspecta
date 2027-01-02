@@ -4,6 +4,7 @@ using Inspecta.Application.Pdf.Models;
 using Inspecta.Application.Services;
 using Inspecta.Domain.Entities;
 using Inspecta.Infrastructure.Pdf;
+using Inspecta.Infrastructure.Pdf.Templates;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -54,6 +55,49 @@ public sealed class InvoicePdfTests
         Assert.Equal(1_000_000, model.TotalPiastres);
         Assert.Equal(300_000, model.PaidPiastres);
         Assert.Equal(700_000, model.BalancePiastres);
+    }
+
+    [Fact]
+    public void An_invoice_with_written_rows_is_a_valid_pdf_and_prints_them_as_written()
+    {
+        using var provider = Provider();
+        var (_, _, invoice) = InvoiceTestData.Make(Guid.NewGuid(), currency: "USD", rows:
+        [
+            QuoteItem.Row(null, null, null, "Man day", "Day", "3", 450_000, null, null, null),
+            QuoteItem.Row(null, null, null, "Transportation", null, null, null, "As agreed", 150_000, null),
+            QuoteItem.Row(null, null, null, "Certificates", "Set", null, null, null, null, "Included")
+        ]);
+
+        var model = InvoicePdfModelFactory.Create(invoice, null, null);
+
+        Assert.Equal(["3 / Day", "", "Set"], model.Lines.Select(line => line.QuantityText));
+        Assert.Equal([null, "As agreed", null], model.Lines.Select(line => line.UnitPriceText));
+        Assert.Equal([null, null, "Included"], model.Lines.Select(line => line.AmountText));
+        Assert.Equal([1_350_000L, 150_000L, 0L], model.Lines.Select(line => line.TotalPiastres));
+        Assert.Equal("%PDF-", Encoding.ASCII.GetString(provider.GetRequiredService<IPdfGenerator>().Generate(model).Content, 0, 5));
+    }
+
+    [Fact]
+    public void An_earlier_line_has_no_written_texts()
+    {
+        var line = Assert.Single(InvoicePdfModelFactory.Create(PaidInvoice(0), null, null).Lines);
+
+        Assert.Null(line.QuantityText ?? line.UnitPriceText ?? line.AmountText);
+    }
+
+    [Fact]
+    public void A_dollar_invoice_never_prints_EGP()
+    {
+        var pounds = InvoicePdfModelFactory.Create(PaidInvoice(), null, null);
+        var dollars = InvoicePdfModelFactory.Create(InvoiceTestData.Make(Guid.NewGuid(), currency: "USD").Invoice, null, null) with { DiscountPercent = 5, VatPercent = 14 };
+
+        Assert.Equal(["Code Name", "Description", "Quantity / Unit Type", "Unit Price (EGP)", "Total Sales Amount (EGP)"], InvoicePdfTemplate.LineTitles(pounds));
+        Assert.Equal(
+            ["Total Sales (EGP)", "Total Discount (EGP)", "Value Added Tax (EGP)", "Total Amount (EGP)", "Paid (EGP)", "Balance (EGP)"],
+            InvoicePdfTemplate.TotalRows(pounds).Select(row => row.Label));
+        var printed = InvoicePdfTemplate.LineTitles(dollars).Concat(InvoicePdfTemplate.TotalRows(dollars).Select(row => row.Label)).ToArray();
+        Assert.DoesNotContain(printed, text => text.Contains("EGP", StringComparison.Ordinal));
+        Assert.Equal(8, printed.Count(text => text.Contains("(USD)", StringComparison.Ordinal)));
     }
 
     [Fact]

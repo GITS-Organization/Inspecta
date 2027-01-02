@@ -98,6 +98,20 @@ public sealed class InvoiceDeliveryTests
     }
 
     [Fact]
+    public async Task The_email_of_a_dollar_invoice_never_says_EGP()
+    {
+        var scene = new Scene();
+        var (_, _, dollars) = InvoiceTestData.Make(scene.Invoice.ManagerId, 500_000, currency: "USD");
+        dollars.RecordPayment(100_000, InvoiceCalendar.Today(), null, InvoiceTestData.Actor, InvoiceCalendar.Today());
+
+        var plan = await scene.Delivery.PlanAsync(dollars, scene.Request, null);
+
+        Assert.Contains("Total: 5,000.00 USD", plan.Body);
+        Assert.Contains("Balance: 4,000.00 USD", plan.Body);
+        Assert.DoesNotContain("EGP", plan.Body);
+    }
+
+    [Fact]
     public async Task An_address_typed_by_the_coordinator_wins_and_the_subject_and_text_can_be_changed()
     {
         var scene = new Scene();

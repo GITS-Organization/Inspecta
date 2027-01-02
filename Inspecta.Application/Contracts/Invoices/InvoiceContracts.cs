@@ -3,7 +3,7 @@ namespace Inspecta.Application.Contracts.Invoices;
 /// <summary>
 /// An invoice in a list or at the top of its page. Money is in piastres. <c>stage</c> is <c>open</c> (the coordinator follows it),
 /// <c>with_finance</c> (the financial manager follows it) or <c>closed</c>; <c>paymentState</c> is <c>unpaid</c>, <c>partial</c> or <c>paid</c>.
-/// It carries no detail of the inspection work.
+/// Every amount is in <c>currency</c>, the one of the quotation. It carries no detail of the inspection work.
 /// </summary>
 public sealed record InvoiceSummary(
     Guid Id,
@@ -20,10 +20,15 @@ public sealed record InvoiceSummary(
     DateTimeOffset CreatedAt,
     DateTimeOffset? ClientEmailedAt,
     DateTimeOffset? HandedOverAt,
-    DateTimeOffset? ClosedAt);
+    DateTimeOffset? ClosedAt,
+    string Currency = "EGP");
 
-/// <summary>One price line, as the quotation had it when it was accepted.</summary>
-public sealed record InvoiceLine(string Type, string? Description, int Quantity, long? UnitPricePiastres, string? PricingUnit, long TotalPiastres);
+/// <summary>
+/// One price line, as the quotation had it when it was accepted. A row written freely also has the texts to show: <c>quantityText</c> in place of the
+/// quantity and unit, <c>unitPriceText</c> in place of a missing price and <c>amountText</c> (a word such as "Included") in place of the amount.
+/// </summary>
+public sealed record InvoiceLine(string Type, string? Description, int Quantity, long? UnitPricePiastres, string? PricingUnit, long TotalPiastres,
+    string? QuantityText = null, string? UnitPriceText = null, string? AmountText = null);
 
 /// <summary>A payment (positive) or the reversal of one (negative, pointing at it with <c>reversesPaymentId</c>).</summary>
 public sealed record InvoicePaymentRow(
@@ -79,14 +84,19 @@ public sealed record InvoiceListQuery(
 
 /// <summary>
 /// The money received from <c>from</c> to <c>to</c> (both days included, Cairo), VAT included, by the day each payment was received.
-/// A reversal counts as negative money on the day it was recorded.
+/// A reversal counts as negative money on the day it was recorded. The total, the months and the clients are in EGP; what was received in any other
+/// currency is listed apart in <c>otherCurrencies</c> and never added to them.
 /// </summary>
 public sealed record RevenueResponse(
     DateOnly From,
     DateOnly To,
     long TotalPiastres,
     IReadOnlyList<RevenueByMonth> ByMonth,
-    IReadOnlyList<RevenueByClient> ByClient);
+    IReadOnlyList<RevenueByClient> ByClient,
+    IReadOnlyList<RevenueInCurrency>? OtherCurrencies = null);
+
+/// <summary>The money received in one currency other than EGP, in its hundredths.</summary>
+public sealed record RevenueInCurrency(string Currency, long AmountPiastres);
 
 /// <summary><c>month</c> is <c>yyyy-MM</c>. Months with no payment are left out.</summary>
 public sealed record RevenueByMonth(string Month, long AmountPiastres);

@@ -121,7 +121,7 @@ public static class RequestTimelineBuilder
 
             if (quote.ClientRespondedAt is { } respondedAt)
             {
-                var detail = quote.ClientCounterPricePiastres is { } counter ? $"Client counter price {Money(counter)}" : null;
+                var detail = quote.ClientCounterPricePiastres is { } counter ? $"Client counter price {Money(counter, quote.Currency)}" : null;
                 var title = quote.Status switch
                 {
                     QuoteStatus.Accepted => $"Quotation revision {quote.Version} accepted",
@@ -171,13 +171,15 @@ public static class RequestTimelineBuilder
 
     private static string Figures(Quote quote)
     {
-        var text = $"Revision {quote.Version}, total {Money(quote.AmountPiastres)}";
+        var text = $"Revision {quote.Version}, total {Money(quote.AmountPiastres, quote.Currency)}";
         return quote.DiscountPercent > 0
-            ? $"{text} after a {quote.DiscountPercent.ToString("0.##", CultureInfo.InvariantCulture)}% discount of {Money(quote.DiscountPiastres)}"
+            ? $"{text} after a {quote.DiscountPercent.ToString("0.##", CultureInfo.InvariantCulture)}% discount of {Money(quote.DiscountPiastres, quote.Currency)}"
             : text;
     }
 
-    private static string Money(long piastres) => (piastres / 100m).ToString("N2", CultureInfo.InvariantCulture);
+    // Pounds are the usual currency and stand without a code; any other one is named.
+    private static string Money(long piastres, string currency) =>
+        (piastres / 100m).ToString("N2", CultureInfo.InvariantCulture) + (currency == Currencies.Default ? string.Empty : $" {currency}");
 
     private static string Describe(JobStatus status) => status switch
     {

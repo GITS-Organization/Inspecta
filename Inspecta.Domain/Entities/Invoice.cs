@@ -45,6 +45,9 @@ public sealed class Invoice
     /// <summary>What the client pays: the amount plus the VAT.</summary>
     public long TotalPiastres { get; private set; }
 
+    /// <summary>The currency of every amount, the one of the quotation.</summary>
+    public string Currency { get; private set; } = Currencies.Default;
+
     /// <summary>The day (Cairo) the quotation was accepted: no payment can be dated before it.</summary>
     public DateOnly AcceptedOn { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
@@ -107,6 +110,7 @@ public sealed class Invoice
             VatPercent = quote.VatPercent,
             VatPiastres = quote.VatPiastres,
             TotalPiastres = quote.TotalWithVatPiastres,
+            Currency = quote.Currency,
             AcceptedOn = acceptedOn,
             CreatedAt = now,
             CreatedBy = actorId,

@@ -61,11 +61,12 @@ public sealed class InvoiceRevenueTests : IClassFixture<ApiHttpTests.Api>
     }
 
     /// <summary>An invoice of the company for a named client, accepted long enough ago for payments in last month.</summary>
-    private Invoice SeedInvoice(Setup setup, string client, Guid? clientId, long price, Action<Invoice>? pay = null)
+    private Invoice SeedInvoice(Setup setup, string client, Guid? clientId, long price, Action<Invoice>? pay = null, string? currency = null)
     {
         var request = InspectionRequest.Create(client, "Cairo", clientId, [RequestItem.Create("Crane", 1)], setup.Coordinator.Id, managerId: setup.Company.Id);
         var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), setup.Coordinator.Id, clientName: client, requestNumber: "TEST/1/2026 rev01");
         quote.SetDraftDetails([QuoteItem.Create(Guid.NewGuid(), "Crane", 1, price, "Per Visit")], null, null);
+        quote.SetCurrency(currency);
         quote.Send();
         quote.RecordClientDecision(QuoteStatus.Accepted);
         var invoice = Invoice.CreateFor(quote, request, setup.Coordinator.Id, LastMonthDay.AddDays(-10))!;
@@ -143,6 +144,27 @@ public sealed class InvoiceRevenueTests : IClassFixture<ApiHttpTests.Api>
         Assert.Equal(steel, clients[0].GetProperty("clientId").GetGuid());
         Assert.Equal(50_000, clients[1].GetProperty("amountPiastres").GetInt64());
         Assert.Equal(JsonValueKind.Null, clients[1].GetProperty("clientId").ValueKind);
+    }
+
+    [Fact]
+    public async Task Revenue_keeps_dollars_out_of_the_total()
+    {
+        var setup = SeedCompany();
+        var steel = SeedClient(setup, "Acme Steel");
+        SeedInvoice(setup, "Acme Steel", steel, 1_000_000, invoice => Pay(invoice, 100_000, Today));
+        SeedInvoice(setup, "Acme Steel", steel, 1_000_000, invoice => Pay(invoice, 70_000, Today), "USD");
+        SeedInvoice(setup, "Only dollars", null, 1_000_000, invoice => Pay(invoice, 5_000, Today), "USD");
+        var finance = await SignedInAs(setup.Finance.Email);
+
+        var revenue = await Json(await finance.GetAsync($"/api/v1/invoices/revenue?{Range(Today, Today)}"));
+
+        Assert.Equal(100_000, revenue.GetProperty("totalPiastres").GetInt64());
+        Assert.Equal(100_000, Assert.Single(revenue.GetProperty("byMonth").EnumerateArray()).GetProperty("amountPiastres").GetInt64());
+        Assert.Equal(100_000, Assert.Single(revenue.GetProperty("byClient").EnumerateArray()).GetProperty("amountPiastres").GetInt64());
+        var other = Assert.Single(revenue.GetProperty("otherCurrencies").EnumerateArray());
+        Assert.Equal(("USD", 75_000L), (other.GetProperty("currency").GetString(), other.GetProperty("amountPiastres").GetInt64()));
+        var list = await Json(await finance.GetAsync("/api/v1/invoices"));
+        Assert.Equal(["EGP", "USD", "USD"], list.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("currency").GetString()).Order());
     }
 
     [Fact]

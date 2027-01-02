@@ -400,6 +400,34 @@ public sealed class QuotationTableTests
     }
 
     [Fact]
+    public async Task TheEmailListsTheRowsAsWritten()
+    {
+        var fixture = new Fixture();
+        var quote = await Open(fixture);
+        await Save(fixture, quote.Id, Table(ManDayRow, TransportRow, Row("Load test\nof the crane", "1", 100)) with { Currency = "USD" },
+            update => update with { DiscountPercent = 10, VatPercent = 14 });
+
+        var body = (await Preview(fixture, quote.Id)).Body!.ReplaceLineEndings("\n");
+
+        Assert.Contains("- Man day for lifting x 3\n- Transportation to site\n- Load test of the crane x 1\n\n", body);
+        Assert.Contains("Total: 15,001.00 USD\n", body);
+        Assert.Contains("Total including VAT: ", body);
+        Assert.DoesNotContain("EGP", body);
+    }
+
+    [Fact]
+    public async Task TheEmailOfAnEarlierQuotationIsUnchanged()
+    {
+        var fixture = new Fixture();
+        var quote = await Open(fixture);
+        await fixture.Service.UpdateAsync(fixture.Request.Id, quote.Id, CoordinatorId, "coordinator", EarlierSave(fixture));
+
+        var body = (await Preview(fixture, quote.Id)).Body!.ReplaceLineEndings("\n");
+
+        Assert.Contains("for:\n\n- Mobile crane - Liebherr LTM 1100 x 1\n- Air receiver - 3000 L x 4\n\nTotal: 46,000.00 EGP\nValid for ", body);
+    }
+
+    [Fact]
     public async Task TheSubjectNamesMachinesOnly()
     {
         var fixture = new Fixture();

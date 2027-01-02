@@ -28,7 +28,7 @@ public sealed record InvoiceListFilter(
 public sealed record InvoicePage(IReadOnlyList<Invoice> Items, int Total);
 
 /// <summary>One payment or reversal with the client it was for, the unit revenue is summed from.</summary>
-public sealed record RevenueRow(Guid? ClientId, string ClientName, DateOnly PaidOn, long AmountPiastres);
+public sealed record RevenueRow(Guid? ClientId, string ClientName, DateOnly PaidOn, long AmountPiastres, string Currency = "EGP");
 
 public interface IInvoiceRepository
 {

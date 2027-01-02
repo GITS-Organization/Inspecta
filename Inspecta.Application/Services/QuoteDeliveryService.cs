@@ -254,25 +254,31 @@ public sealed class QuoteDeliveryService(
             : $"Thank you for your enquiry{regarding}. Please find attached our technical and commercial offer {quote.ProposalNumber} for:");
         body.AppendLine();
         foreach (var item in quote.GetItems())
-            body.AppendLine($"- {item.Description ?? item.Type} x {item.Quantity.ToString(CultureInfo.InvariantCulture)}");
+        {
+            // A written row prints the quantity as it was typed, and nothing when it was left empty; its description may have more than one line.
+            var name = item.Description ?? item.Type;
+            if (item.Cells is null) body.AppendLine($"- {name} x {item.Quantity.ToString(CultureInfo.InvariantCulture)}");
+            else body.AppendLine($"- {name.ReplaceLineEndings(" ")}" + (item.Cells.Quantity is { } quantity ? $" x {quantity}" : string.Empty));
+        }
+
         body.AppendLine();
-        string Egp(long piastres) => $"{(piastres / 100m).ToString("N2", CultureInfo.InvariantCulture)} EGP";
+        string Money(long piastres) => $"{(piastres / 100m).ToString("N2", CultureInfo.InvariantCulture)} {quote.Currency}";
         var percent = (decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
         if (quote.DiscountPercent > 0m)
         {
-            body.AppendLine($"Total: {Egp(quote.SubtotalPiastres)}");
-            body.AppendLine($"Discount ({percent(quote.DiscountPercent)}%): - {Egp(quote.DiscountPiastres)}");
-            body.AppendLine($"Total after discount: {Egp(quote.AmountPiastres)}");
+            body.AppendLine($"Total: {Money(quote.SubtotalPiastres)}");
+            body.AppendLine($"Discount ({percent(quote.DiscountPercent)}%): - {Money(quote.DiscountPiastres)}");
+            body.AppendLine($"Total after discount: {Money(quote.AmountPiastres)}");
         }
         else
         {
-            body.AppendLine($"Total: {Egp(quote.AmountPiastres)}");
+            body.AppendLine($"Total: {Money(quote.AmountPiastres)}");
         }
 
         if (quote.VatPercent > 0m)
         {
-            body.AppendLine($"VAT ({percent(quote.VatPercent)}%): {Egp(quote.VatPiastres)}");
-            body.AppendLine($"Total including VAT: {Egp(quote.TotalWithVatPiastres)}");
+            body.AppendLine($"VAT ({percent(quote.VatPercent)}%): {Money(quote.VatPiastres)}");
+            body.AppendLine($"Total including VAT: {Money(quote.TotalWithVatPiastres)}");
         }
         body.AppendLine($"Valid for {quote.ValidForDays.ToString(CultureInfo.InvariantCulture)} days from the date of this email.");
         if (!string.IsNullOrWhiteSpace(quote.Message))

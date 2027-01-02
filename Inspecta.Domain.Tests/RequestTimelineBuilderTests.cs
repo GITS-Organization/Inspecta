@@ -65,6 +65,25 @@ public sealed class RequestTimelineBuilderTests
     }
 
     [Fact]
+    public void ADollarQuotationIsWrittenInDollars()
+    {
+        var request = NewRequest((null, JobStatus.RequestReceived, 0, null));
+        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), Coordinator, requestNumber: "TEST/1/2026 rev01");
+        quote.SetDraftDetails([QuoteItem.Create(Guid.NewGuid(), "Crane", 1, 500_000, "Per Visit")], null, null);
+        quote.SetDiscount(10m);
+        quote.SetCurrency("USD");
+        quote.Send();
+        quote.RecordClientDecision(QuoteStatus.Rejected, "Too high");
+        // Only older quotations carry a counter price, and nothing writes one any more.
+        typeof(Quote).GetProperty(nameof(Quote.ClientCounterPricePiastres))!.SetValue(quote, 400_000L);
+
+        var timeline = RequestTimelineBuilder.Build(Sources(request, [quote]), DateTimeOffset.UtcNow);
+
+        Assert.Contains(timeline.Events, item => item.Detail == "Revision 1, total 4,500.00 USD after a 10% discount of 500.00 USD");
+        Assert.Contains(timeline.Events, item => item.Detail == "Client counter price 4,000.00 USD");
+    }
+
+    [Fact]
     public void ASentQuotationThatTheHistoryDoesNotShowGetsItsOwnEvent()
     {
         var request = NewRequest((null, JobStatus.RequestReceived, 0, null));

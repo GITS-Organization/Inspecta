@@ -131,13 +131,17 @@ public sealed class InvoiceService(
         var end = to ?? today;
         if (start > end) throw new ArgumentException("from cannot be after to.");
 
-        var rows = await invoices.RevenueAsync(start, end, role == RoleNames.Admin ? managerId : null, cancellationToken);
+        var all = await invoices.RevenueAsync(start, end, role == RoleNames.Admin ? managerId : null, cancellationToken);
+        // Two currencies are never added: the figures are in pounds, and any other currency stands apart.
+        var rows = all.Where(row => row.Currency == Currencies.Default).ToList();
+        var others = all.Where(row => row.Currency != Currencies.Default).GroupBy(row => row.Currency).OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => new RevenueInCurrency(group.Key, group.Sum(row => row.AmountPiastres))).ToList();
         var byMonth = rows.GroupBy(row => $"{row.PaidOn:yyyy-MM}").OrderBy(group => group.Key)
             .Select(group => new RevenueByMonth(group.Key, group.Sum(row => row.AmountPiastres))).ToList();
         var byClient = rows.GroupBy(row => row.ClientId is Guid id ? id.ToString() : "name:" + row.ClientName.Trim().ToLowerInvariant())
             .Select(group => new RevenueByClient(group.First().ClientId, group.First().ClientName.Trim(), group.Sum(row => row.AmountPiastres)))
             .OrderByDescending(item => item.AmountPiastres).ThenBy(item => item.ClientName).ToList();
-        return new RevenueResponse(start, end, rows.Sum(row => row.AmountPiastres), byMonth, byClient);
+        return new RevenueResponse(start, end, rows.Sum(row => row.AmountPiastres), byMonth, byClient, others);
     }
 
     public async Task<PdfFile> GetPdfAsync(Guid id, Guid actorId, string role, CancellationToken cancellationToken = default)
@@ -246,7 +250,8 @@ public sealed class InvoiceService(
                 item.IsReversal ? item.Reason : item.Label, item.AmountPiastres)))
             .OrderBy(item => item.At).ToList();
         var lines = invoice.GetItems().Select(item => new InvoiceLine(
-            item.Type, item.Description, item.Quantity, item.UnitPricePiastres, item.PricingUnit, item.TotalPiastres)).ToList();
+            item.Type, item.Description, item.Quantity, item.UnitPricePiastres, item.PricingUnit, item.TotalPiastres,
+            InvoicePdfModelFactory.WrittenQuantity(item), item.Cells?.UnitPriceText, item.AmountWord)).ToList();
 
         return new InvoiceDetail(
             Summary(invoice), invoice.SubtotalPiastres, invoice.DiscountPercent, invoice.DiscountPiastres, invoice.VatPercent, invoice.VatPiastres,
@@ -283,7 +288,7 @@ public sealed class InvoiceService(
     internal static InvoiceSummary Summary(Invoice invoice) => new(
         invoice.Id, invoice.Number, invoice.ClientName, invoice.ClientId, invoice.QuotationReference, invoice.RequestId,
         invoice.TotalPiastres, invoice.PaidPiastres, invoice.BalancePiastres, invoice.PaymentState, StageOf(invoice.Stage),
-        invoice.CreatedAt, invoice.ClientEmailedAt, invoice.HandedOverAt, invoice.ClosedAt);
+        invoice.CreatedAt, invoice.ClientEmailedAt, invoice.HandedOverAt, invoice.ClosedAt, invoice.Currency);
 
     internal static string StageOf(InvoiceStage stage) => stage switch
     {
