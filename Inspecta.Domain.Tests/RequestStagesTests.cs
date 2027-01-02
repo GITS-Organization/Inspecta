@@ -48,6 +48,21 @@ public sealed class RequestStagesTests
     }
 
     [Fact]
+    public void TheQuotingStageEndsWhenAManDayIsAssignedBeforeItsOffer()
+    {
+        var result = Stages(Start.AddMinutes(300),
+            At(null, JobStatus.RequestReceived, 0),
+            At(JobStatus.RequestReceived, JobStatus.QuoteDraft, 30),
+            At(JobStatus.QuoteDraft, JobStatus.Assigned, 100));
+
+        Assert.Equal(100 * 60, Of(result, "quoting").Seconds);
+        Assert.False(Of(result, "quoting").InProgress);
+        Assert.Null(Of(result, "client_decision").Seconds);
+        Assert.True(Of(result, "waiting_to_start").InProgress);
+        Assert.Equal(200 * 60, Of(result, "waiting_to_start").Seconds);
+    }
+
+    [Fact]
     public void CounterOffersExtendTheClientDecisionAndAreCounted()
     {
         var result = Stages(Start.AddDays(10),

@@ -491,6 +491,23 @@ public sealed class Quote
         UpdatedAt = SupersededAt.Value;
     }
 
+    /// <summary>The placeholder steps aside (version 0) for the real quotations of a man day, which count from 1; the job stays in the queue through it.</summary>
+    public void StandBeside()
+    {
+        if (!IsPlaceholder) throw new InvalidOperationException("Only the placeholder of a job can stand beside its quotation.");
+        Version = 0;
+    }
+
+    /// <summary>The client accepted the real quotation of a man day: it takes the place of the placeholder in the queue.</summary>
+    public void GiveWayTo(Quote accepted)
+    {
+        ArgumentNullException.ThrowIfNull(accepted);
+        if (!IsPlaceholder) throw new InvalidOperationException("Only the placeholder of a job can give way to its quotation.");
+        if (accepted.Status != QuoteStatus.Accepted) throw new InvalidOperationException("The placeholder gives way only to an accepted quotation.");
+        SupersededAt = DateTimeOffset.UtcNow;
+        UpdatedAt = SupersededAt.Value;
+    }
+
     /// <summary>
     /// Proposal number for the next revision: keeps the reference and adds one to the trailing <c>revNN</c> the coordinator typed (rev03 becomes
     /// rev04); a number without one gets <c>rev</c> plus <paramref name="version"/>. Without a number to continue there is none: the coordinator

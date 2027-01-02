@@ -48,6 +48,8 @@ public static class RequestStages
         // A request that has only been received has not skipped anything yet, so its quoting stage is the one running.
         var skippedQuotation = !hadQuotation && accepted is null && (firstAssigned is not null || inspectionStarted is not null);
         var quotingApplies = !skippedQuotation && startedAt is not null;
+        // A man day given to an inspector while it was being priced: its quotation goes on by itself, so the quoting stage of the job ends there.
+        var assignedFirst = firstOffer is null && accepted is null ? firstAssigned : null;
 
         // A new offer always comes through a draft; going back from "client answered" to "sent" only dismisses the client's reply.
         var offers = changes.Count(entry => entry.To is JobStatus.QuoteSent or JobStatus.CounterOfferSent && entry.From != JobStatus.ClientCountered);
@@ -55,7 +57,7 @@ public static class RequestStages
 
         var bounds = new (DateTimeOffset? From, DateTimeOffset? To, int Repeats)[]
         {
-            (quotingApplies ? startedAt : null, quotingApplies ? Earliest(firstOffer, turnedDown) : null, 0),
+            (quotingApplies ? startedAt : null, quotingApplies ? Earliest(firstOffer, turnedDown, assignedFirst) : null, 0),
             (firstOffer, firstOffer is null ? null : Earliest(accepted, turnedDown), Math.Max(0, offers - 1)),
             (accepted ?? (skippedQuotation && firstAssigned is not null ? startedAt : null), firstAssigned, 0),
             (firstAssigned, inspectionStarted, 0),

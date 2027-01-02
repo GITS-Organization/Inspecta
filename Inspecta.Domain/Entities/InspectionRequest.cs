@@ -565,6 +565,37 @@ public sealed class InspectionRequest
     }
 
     /// <summary>
+    /// The quotation of a man day has its own state: writing it, sending it and the client's answer never move the job, which is already with the
+    /// inspector.
+    /// </summary>
+    public bool QuotationIsSeparate => Kind == RequestKind.ManDay;
+
+    /// <summary>True for a request that asks for a man day and is still being priced: it may go to an inspector before its quotation is sent.</summary>
+    public bool CanAssignBeforeQuotation => Status == JobStatus.QuoteDraft && ManDayDays is > 0 && Kind == RequestKind.Standard;
+
+    /// <summary>
+    /// Gives a request that asks for a man day to an inspector while its quotation is a draft: it goes from <c>quote_draft</c> straight to
+    /// <c>assigned</c> and becomes a man day, so the draft stays open beside the job.
+    /// </summary>
+    public void AssignBeforeQuotation(Guid inspectorId, DateTimeOffset scheduledAt, Guid actorId, string? note = null)
+    {
+        if (actorId == Guid.Empty) throw new ArgumentException("Actor is required.", nameof(actorId));
+        if (inspectorId == Guid.Empty) throw new ArgumentException("Inspector is required.", nameof(inspectorId));
+        if (!CanAssignBeforeQuotation)
+            throw new InvalidOperationException("Only a request that asks for a man day, while its quotation is being prepared, can go to an inspector before the quotation.");
+
+        var previous = Status;
+        var cleanNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        Kind = RequestKind.ManDay;
+        InspectorId = inspectorId;
+        ScheduledAt = scheduledAt;
+        AssignmentNote = cleanNote;
+        Status = JobStatus.Assigned;
+        UpdatedAt = DateTimeOffset.UtcNow;
+        History.Add(JobStatusHistory.Create(Id, previous, Status, actorId, UpdatedAt, cleanNote ?? "Man day: given to an inspector while its quotation is being prepared."));
+    }
+
+    /// <summary>
     /// Starts the inspection of a request that never had a quotation: a certificate created directly by the person who inspects.
     /// The job goes from <c>request_received</c> straight to <c>in_progress</c> with that person as its inspector.
     /// </summary>
