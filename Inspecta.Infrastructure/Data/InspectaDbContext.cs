@@ -224,6 +224,7 @@ public sealed class InspectaDbContext(
         quote.Property(item => item.QuotationNumber).HasMaxLength(40);
         quote.Property(item => item.DiscountPercent).HasPrecision(5, 2);
         quote.Property(item => item.VatPercent).HasPrecision(5, 2);
+        quote.Property(item => item.Currency).HasMaxLength(3).IsRequired().HasDefaultValue(Currencies.Default);
         quote.HasIndex(item => new { item.RequestId, item.Version }).IsUnique();
         quote.HasOne(item => item.Request).WithMany().HasForeignKey(item => item.RequestId).OnDelete(DeleteBehavior.Cascade);
 

@@ -16,6 +16,14 @@ public sealed class Quote
     public const int MaxSubjectLength = 200;
     public const int MaxHeaderTitleLength = 100;
 
+    /// <summary>The most rows a quotation can have.</summary>
+    public const int MaxRows = 100;
+
+    public const int MaxHeadingLength = 60;
+
+    /// <summary>The headings of the pricing table until the coordinator changes them. The currency and the amount always follow and keep their names.</summary>
+    public static readonly IReadOnlyList<string> UsualHeadings = ["No.", "Description of service", "Unit", "Qty", "Unit price"];
+
     /// <summary>As long as a client's address, so a box filled in from the client's record can always be saved.</summary>
     public const int MaxClientDetailLength = Client.MaxAddressLength;
 
@@ -103,6 +111,15 @@ public sealed class Quote
     public string? ClientReply { get; private set; }
     public string ItemsJson { get; private set; } = "[]";
     public string NotesJson { get; private set; } = "[]";
+
+    /// <summary>
+    /// The five headings of a freely written pricing table (an empty one is the usual heading). Null for a quotation whose lines follow the
+    /// request's items: it keeps printing the way it always did.
+    /// </summary>
+    public string? PricingHeadingsJson { get; private set; }
+
+    /// <summary>The one currency of every amount of this quotation (see <see cref="Currencies"/>).</summary>
+    public string Currency { get; private set; } = Currencies.Default;
     public string ScopeJson { get; private set; } = "[]";
     public long? ClientCounterPricePiastres { get; private set; }
     public DateTimeOffset? ClientRespondedAt { get; private set; }
@@ -161,6 +178,16 @@ public sealed class Quote
     public IReadOnlyList<string> GetScopeOfWork() =>
         JsonSerializer.Deserialize<List<string>>(ScopeJson, JsonOptions)
         ?? throw new JsonException("Quote scope of work must be a JSON array.");
+
+    /// <summary>True when the coordinator writes the pricing table freely.</summary>
+    public bool HasPricingTable => PricingHeadingsJson is not null;
+
+    /// <summary>The five headings as they are printed, or null without a written table.</summary>
+    public IReadOnlyList<string>? GetPricingHeadings() => PricingHeadingsJson is null
+        ? null
+        : (JsonSerializer.Deserialize<List<string>>(PricingHeadingsJson, JsonOptions) ?? throw new JsonException("Quote headings must be a JSON array."))
+            .Select((heading, index) => heading.Length == 0 ? UsualHeadings[index] : heading)
+            .ToArray();
 
     /// <summary>Items that still need a price before the quotation can be sent.</summary>
     public IReadOnlyList<QuoteItem> GetUnpricedItems() => GetItems().Where(item => !item.IsPriced).ToArray();
@@ -262,12 +289,14 @@ public sealed class Quote
         EnsureEditable();
         ArgumentNullException.ThrowIfNull(items);
         var quoteItems = items
-            .Select(item => QuoteItem.Create(
+            .Select(item => item.Cells is not null ? item : QuoteItem.Create(
                 item.RequestItemId, item.Type, item.Quantity, item.UnitPricePiastres, item.PricingUnit,
                 item.Description, item.PrNumber))
             .ToArray();
         if (quoteItems.Length == 0)
             throw new ArgumentException("A quote must contain at least one item.", nameof(items));
+        if (quoteItems.Length > MaxRows && quoteItems.Any(item => item.Cells is not null))
+            throw new ArgumentException($"The table can have at most {MaxRows} rows.");
         if (clientName is not null && string.IsNullOrWhiteSpace(clientName))
             throw new ArgumentException("Client name cannot be empty.", nameof(clientName));
         if (validForDays is < 1 or > MaxValidForDays)
@@ -291,6 +320,37 @@ public sealed class Quote
             ValidUntil = DateTimeOffset.UtcNow.AddDays(days);
         }
 
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    /// <summary>
+    /// Turns the lines into a freely written table with these five headings; a blank one prints the usual heading. Only while the quotation is a draft.
+    /// </summary>
+    public void SetPricingHeadings(IReadOnlyList<string?> headings)
+    {
+        EnsureEditable();
+        PricingHeadingsJson = JsonSerializer.Serialize(CleanHeadings(headings), JsonOptions);
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    /// <summary>Checks the headings before anything else is changed: five of them, each at most <see cref="MaxHeadingLength"/> characters.</summary>
+    public static void ValidatePricingHeadings(IReadOnlyList<string?> headings) => CleanHeadings(headings);
+
+    private static string[] CleanHeadings(IReadOnlyList<string?> headings)
+    {
+        ArgumentNullException.ThrowIfNull(headings);
+        if (headings.Count != UsualHeadings.Count)
+            throw new ArgumentException($"The table has {UsualHeadings.Count} headings that can be changed.");
+        return headings
+            .Select((heading, index) => CleanTitle(heading ?? string.Empty, "A heading", MaxHeadingLength) is { } text && text != UsualHeadings[index] ? text : string.Empty)
+            .ToArray();
+    }
+
+    /// <summary>Chooses the currency of the whole quotation (none given: EGP). The numbers stay as typed: nothing is converted. Only while it is a draft.</summary>
+    public void SetCurrency(string? code)
+    {
+        EnsureEditable();
+        Currency = Currencies.Require(code);
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
@@ -459,6 +519,8 @@ public sealed class Quote
             throw new InvalidOperationException("A quote must contain at least one item before it is sent.");
         if (GetUnpricedItems().Count > 0)
             throw new InvalidOperationException("Every item must have a price before the quote is sent.");
+        if (HasPricingTable && (SubtotalPiastres == 0 || GetItems().Any(item => item.Description is null)))
+            throw new InvalidOperationException("Every row must have a description, and the total must be above zero, before the quote is sent.");
         if (SubtotalPiastres != ItemsTotalPiastres || AmountPiastres != SubtotalPiastres - DiscountPiastres)
             throw new InvalidOperationException("Quote total must match its line items less the discount.");
 
