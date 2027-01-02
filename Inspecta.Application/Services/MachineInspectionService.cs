@@ -26,7 +26,8 @@ public sealed class MachineInspectionService(
     IJobReportRepository? jobReports = null,
     JobReportOptions? reportOptions = null,
     ICompanyVerificationDomainRepository? verificationDomains = null,
-    ISignatureImageRepository? signatureImages = null) : IMachineInspectionService
+    ISignatureImageRepository? signatureImages = null,
+    IQuoteRepository? quotes = null) : IMachineInspectionService
 {
     private const int MaxTextLength = 4000;
 
@@ -764,6 +765,11 @@ public sealed class MachineInspectionService(
                 file.QrData);
         }).ToArray();
         var alreadyDelivered = request.Status == JobStatus.SentToClient;
+        // Said before the job leaves the coordinator's sight; it never stops the delivery.
+        IReadOnlyList<string> warnings = request.QuotationIsSeparate && quotes is not null
+            && (await quotes.ListForRequestAsync(request.Id, cancellationToken)).Any(quote => quote.IsEditable)
+            ? ["The quotation of this man day was not sent yet."]
+            : [];
 
         // The job's reports: all of them are listed (ticked by default); the coordinator sends the ones to leave out in excludedReportIds.
         var live = jobReports is null
@@ -780,7 +786,7 @@ public sealed class MachineInspectionService(
             return new DeliveryPreviewResponse(
                 false, null, null, string.Empty, string.Empty, files.Select(file => file.FileName).ToArray(), false, "Email delivery is not available.",
                 Cc: [], CanSend: false, Blockers: ["Email delivery is not available."], AlreadyDelivered: alreadyDelivered, Certificates: certificates,
-                Reports: reports, ReportsTotalBytes: reportsTotal, MaxEmailBytes: maxEmailBytes);
+                Reports: reports, ReportsTotalBytes: reportsTotal, MaxEmailBytes: maxEmailBytes, Warnings: warnings);
 
         var plan = await deliveryService.PlanAsync(request, files, null, cancellationToken);
         var blockers = new List<string>();
@@ -805,7 +811,8 @@ public sealed class MachineInspectionService(
             BodyHtml: plan.BodyHtml,
             Reports: reports,
             ReportsTotalBytes: reportsTotal,
-            MaxEmailBytes: maxEmailBytes);
+            MaxEmailBytes: maxEmailBytes,
+            Warnings: warnings);
     }
 
     /// <summary>Sends the email exactly as it would go out, marked [TEST], to the signed-in user only. Nothing changes.</summary>

@@ -65,6 +65,18 @@ public sealed class RequestTimelineBuilderTests
     }
 
     [Fact]
+    public void AManDayDraftClosedAsNotNeededReadsSo()
+    {
+        var request = NewRequest((null, JobStatus.RequestReceived, 0, null));
+        var quote = Quote.Create(request.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), Coordinator);
+        quote.Reject(Quote.NotNeededReason);
+
+        var timeline = RequestTimelineBuilder.Build(Sources(request, [quote]), DateTimeOffset.UtcNow);
+
+        Assert.Equal("Quotation closed: not needed", Assert.Single(timeline.Events, item => item.Kind == "quotation").Title);
+    }
+
+    [Fact]
     public void ADollarQuotationIsWrittenInDollars()
     {
         var request = NewRequest((null, JobStatus.RequestReceived, 0, null));

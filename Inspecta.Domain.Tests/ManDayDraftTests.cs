@@ -257,6 +257,103 @@ public sealed class ManDayDraftTests
         Assert.Equal(stage, fixture.Request.Status);
     }
 
+    private static Task<QuoteResponse> Close(Fixture fixture, Guid quote) =>
+        fixture.Service.CloseAsNotNeededAsync(fixture.Request.Id, quote, CoordinatorId, "coordinator");
+
+    private static Task<IReadOnlyList<QuoteSummaryResponse>> FullList(Fixture fixture, QuoteListQuery? query = null) =>
+        fixture.Service.ListVisibleAsync(CoordinatorId, "coordinator", query ?? new QuoteListQuery());
+
+    [Theory, MemberData(nameof(JobStages))]
+    public async Task NoQuotationNeededClosesTheDraftAndTheJobGoesOn(JobStatus stage)
+    {
+        var (fixture, _, draft) = await WithDraft(stage);
+        await Save(fixture, draft.Id);
+
+        var closed = await Close(fixture, draft.Id);
+
+        Assert.Equal((QuoteStatus.Rejected, false), (closed.Status, closed.CanEdit));
+        Assert.Equal(Quote.NotNeededReason, closed.ClientReply);
+        Assert.Empty(fixture.Sender.Sent);
+        Assert.Empty(fixture.Invoices.Items);
+        Assert.Empty(await FullList(fixture, new QuoteListQuery(Stage: QuoteStage.Draft)));
+        Assert.Equal(stage, fixture.Request.Status);
+
+        var again = await Open(fixture);
+
+        Assert.Equal((draft.Id, 1, Number, 600_000L), (again.Id, again.Version, again.ProposalNumber, again.AmountPiastres));
+        Assert.Equal((QuoteStatus.Open, true, null), (again.Status, again.CanEdit, again.ClientReply));
+        var preview = await fixture.Service.PreviewEmailAsync(fixture.Request.Id, draft.Id, "send", CoordinatorId, "coordinator", ToClient);
+        Assert.StartsWith("Quotation", preview.Subject);
+        Assert.Equal(stage, fixture.Request.Status);
+    }
+
+    [Fact]
+    public async Task OnlyTheUnsentDraftOfAManDayCanBeClosedThisWay()
+    {
+        var (fixture, _, draft) = await WithDraft(JobStatus.InProgress);
+        await Save(fixture, draft.Id);
+        await Send(fixture, draft.Id);
+        var sent = await Assert.ThrowsAsync<AuthException>(() => Close(fixture, draft.Id));
+
+        var machines = new Fixture();
+        var other = await Open(machines);
+        var standard = await Assert.ThrowsAsync<AuthException>(() => Close(machines, other.Id));
+
+        Assert.All([sent, standard], refused => Assert.Equal(("not_a_man_day_draft", 409), (refused.Code, refused.StatusCode)));
+        Assert.True((await machines.Quotes.GetByIdAsync(other.Id))!.IsEditable);
+    }
+
+    [Fact]
+    public async Task TheFullListShowsAManDayOnce()
+    {
+        var (fixture, placeholder) = await Earlier(JobStatus.InProgress);
+        Assert.Equal(placeholder.Id, Assert.Single(await FullList(fixture)).Id); // an earlier man day is still listed
+
+        var draft = await Open(fixture);
+
+        Assert.Equal(draft.Id, Assert.Single(await FullList(fixture)).Id);
+        Assert.Equal(placeholder.Id, Assert.Single(await Queue(fixture)).Id);
+        Assert.Equal(placeholder.Id, Assert.Single(await fixture.Service.ListVisibleAsync(Inspector, "inspector", new QuoteListQuery())).Id);
+    }
+
+    public static TheoryData<JobStatus, bool> WorkDone => new()
+    {
+        { JobStatus.Assigned, false }, { JobStatus.InProgress, false },
+        { JobStatus.CertificateSubmitted, true }, { JobStatus.CertificateReturned, true }, { JobStatus.CertificateApproved, true }, { JobStatus.SentToClient, true }
+    };
+
+    [Theory, MemberData(nameof(WorkDone))]
+    public async Task TheListMarksAndFindsWorkDoneAndNotSent(JobStatus stage, bool marked)
+    {
+        var (fixture, _, draft) = await WithDraft(stage == JobStatus.CertificateReturned ? JobStatus.CertificateSubmitted : stage);
+        if (stage == JobStatus.CertificateReturned) fixture.Request.TransitionTo(stage, ManagerId);
+        await Save(fixture, draft.Id);
+        var only = new QuoteListQuery(WorkDoneNotSent: true);
+
+        Assert.Equal(marked, Assert.Single(await FullList(fixture)).WorkDoneNotSent);
+        Assert.Equal(marked ? [draft.Id] : [], (await FullList(fixture, only)).Select(row => row.Id));
+        Assert.Empty(await fixture.Service.ListVisibleAsync(Guid.NewGuid(), "coordinator", only)); // a colleague's own list
+
+        await Send(fixture, draft.Id);
+        Assert.False(Assert.Single(await FullList(fixture)).WorkDoneNotSent);
+        Assert.Empty(await FullList(fixture, only));
+    }
+
+    [Fact]
+    public async Task ADraftIsInNoQueue()
+    {
+        var (fixture, _, draft) = await WithDraft(JobStatus.InProgress);
+
+        var row = Assert.Single(await FullList(fixture));
+        Assert.Equal(draft.Id, row.Id);
+        Assert.Null(row.Queue);
+        Assert.Null(row.Certificates);
+
+        var queued = Assert.Single(await Queue(fixture));
+        Assert.Equal(QuotationQueue.Assigned, queued.Queue);
+        Assert.NotNull(queued.Certificates);
+    }
+
     private static readonly AppUser Field = AppUser.Create("field@example.com", "Karim", UserRole.Inspector, managerId: ManagerId);
 
     private static InspectionRequestService Requests(Fixture fixture) =>

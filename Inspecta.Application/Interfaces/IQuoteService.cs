@@ -12,6 +12,9 @@ public interface IQuoteService
     Task<QuoteResponse> CreateAsync(Guid requestId, Guid actorId, string role, CreateQuoteRequest request, CancellationToken cancellationToken = default);
     Task<QuoteResponse> DismissClientReplyAsync(Guid requestId, Guid quoteId, Guid actorId, string role, CancellationToken cancellationToken = default);
     Task<QuoteResponse> ReopenAsync(Guid requestId, Guid quoteId, Guid actorId, string role, CancellationToken cancellationToken = default);
+
+    /// <summary>Closes the draft of a man day that needs no quotation. Nothing is emailed and the job goes on.</summary>
+    Task<QuoteResponse> CloseAsNotNeededAsync(Guid requestId, Guid quoteId, Guid actorId, string role, CancellationToken cancellationToken = default);
     Task<QuoteResponse> UpdateAsync(Guid requestId, Guid quoteId, Guid actorId, string role, UpdateQuoteRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>The next quotation number of the request's company and the last ones its people used.</summary>

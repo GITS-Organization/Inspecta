@@ -491,6 +491,23 @@ public sealed class Quote
         UpdatedAt = SupersededAt.Value;
     }
 
+    /// <summary>The reason kept on a man day's draft that nobody needs to send.</summary>
+    public const string NotNeededReason = "No quotation needed.";
+
+    /// <summary>A draft that was closed because the man day needs no quotation; it was never sent.</summary>
+    public bool IsNotNeeded => Status == QuoteStatus.Rejected && SentAt is null && ClientReply == NotNeededReason;
+
+    /// <summary>A quotation is wanted after all: the draft closed as not needed goes on with its rows and its number.</summary>
+    public void OpenAgain()
+    {
+        if (!IsNotNeeded || SupersededAt is not null)
+            throw new InvalidOperationException("Only a draft that was closed as not needed can be opened again.");
+        Status = QuoteStatus.Open;
+        ClientReply = null;
+        ClientRespondedAt = null;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
     /// <summary>The placeholder steps aside (version 0) for the real quotations of a man day, which count from 1; the job stays in the queue through it.</summary>
     public void StandBeside()
     {

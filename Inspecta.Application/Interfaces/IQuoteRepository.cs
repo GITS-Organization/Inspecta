@@ -16,6 +16,7 @@ namespace Inspecta.Application.Interfaces;
 /// <param name="CurrentOnly">Leave out revisions that a newer one replaced.</param>
 /// <param name="CreatedFrom">Only quotations made at or after this moment.</param>
 /// <param name="CreatedUntil">Only quotations made before this moment.</param>
+/// <param name="LeaveOutStandIns">Leave out the placeholder of a man day that has a quotation of its own beside it (version 0).</param>
 public sealed record QuoteListFilter(
     Guid? CoordinatorId = null,
     Guid? ManagerId = null,
@@ -31,7 +32,8 @@ public sealed record QuoteListFilter(
     IReadOnlyCollection<Inspecta.Domain.Enums.JobStatus>? RequestStatuses = null,
     DateTimeOffset? CreatedFrom = null,
     DateTimeOffset? CreatedUntil = null,
-    Guid? ReviewerId = null);
+    Guid? ReviewerId = null,
+    bool LeaveOutStandIns = false);
 
 /// <summary>How far one certificate has got, without its form data (which is large): enough to say submitted, approved or delivered.</summary>
 public sealed record CertificateState(

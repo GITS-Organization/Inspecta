@@ -124,6 +124,7 @@ public static class RequestTimelineBuilder
                 var detail = quote.ClientCounterPricePiastres is { } counter ? $"Client counter price {Money(counter, quote.Currency)}" : null;
                 var title = quote.Status switch
                 {
+                    QuoteStatus.Rejected when quote.IsNotNeeded => "Quotation closed: not needed",
                     QuoteStatus.Accepted => $"Quotation revision {quote.Version} accepted",
                     QuoteStatus.Rejected => $"Quotation revision {quote.Version} turned down",
                     _ => $"Client answered quotation revision {quote.Version}"

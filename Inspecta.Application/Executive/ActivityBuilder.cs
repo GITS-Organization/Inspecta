@@ -86,7 +86,7 @@ public static class ActivityBuilder
     {
         var last = today.AddDays(7);
         var names = data.People.ToDictionary(person => person.Id, person => person.Name);
-        var open = data.Requests.Where(request => request.Triage != RequestTriage.Maybe && WorkFigures.InFlight(request)).ToDictionary(request => request.Id);
+        var open = data.Requests.Where(request => request.Triage != RequestTriage.Maybe && WorkFigures.QuotationOpen(request)).ToDictionary(request => request.Id);
         var items = new List<UpcomingItem>();
 
         foreach (var request in open.Values.Where(item => item.ScheduledAt is not null && item.Status is JobStatus.Assigned or JobStatus.TaskAccepted or JobStatus.InProgress))

@@ -88,7 +88,9 @@ public sealed class QuoteService(
             Search: string.IsNullOrWhiteSpace(query.Search) ? null : query.Search.Trim(),
             Skip: (page - 1) * pageSize,
             Take: pageSize);
-        filter = filter with { CreatedFrom = createdFrom, CreatedUntil = createdUntil };
+        filter = filter with { CreatedFrom = createdFrom, CreatedUntil = createdUntil, LeaveOutStandIns = !isInspector && query.Stage is null };
+        if (query.WorkDoneNotSent && !isInspector)
+            filter = filter with { Open = true, Sent = false, Accepted = null, RequestStatuses = QuotationQueues.Statuses(QuotationQueue.Certify) };
         return await ListSummariesAsync(filter, actorId, role, cancellationToken);
     }
 
@@ -205,13 +207,15 @@ public sealed class QuoteService(
             request.InspectorId,
             inspectorName,
             request.ScheduledAt,
-            QuotationQueues.Of(request.Status),
-            CertificateProgressOf(request, certificateStates),
+            // The queue and its progress belong to the quotation that carries the job; a man day's draft beside it is in none.
+            quote.Status == QuoteStatus.Accepted ? QuotationQueues.Of(request.Status) : null,
+            quote.Status == QuoteStatus.Accepted ? CertificateProgressOf(request, certificateStates) : null,
             request.HasUnreadClientReply,
             request.Kind,
             request.ReviewerId,
             reviewerName,
-            showPrices ? quote.Currency : null);
+            showPrices ? quote.Currency : null,
+            quote.IsEditable && QuotationQueues.Of(request.Status) == QuotationQueue.Certify);
     }
 
     public async Task<QuoteResponse> GetAsync(
@@ -290,6 +294,14 @@ public sealed class QuoteService(
         if (existingQuotes.Any(quote => quote.IsEditable))
             throw new InvalidOperationException("This request already has a quotation being prepared.");
 
+        if (request.QuotationIsSeparate && existingQuotes.LastOrDefault(quote => quote is { IsNotNeeded: true, IsCurrent: true }) is { } closed)
+        {
+            var reopened = await LoadQuoteAsync(requestId, closed.Id, cancellationToken);
+            reopened.OpenAgain();
+            await quoteRepository.SaveAsync(cancellationToken);
+            return await MapAsync(reopened, request, canManage: true, cancellationToken);
+        }
+
         Quote? previous = null;
         if (request.QuotationIsSeparate)
             previous = await PrepareSeparateAsync(existingQuotes, cancellationToken);
@@ -327,6 +339,19 @@ public sealed class QuoteService(
             .OrderBy(item => item.Version)
             .LastOrDefault();
         request.DismissClientReply(actorId, current is null ? JobStatus.QuoteSent : SentStatusOf(current));
+        await ClearRepliesAsync(request, cancellationToken);
+        await quoteRepository.SaveAsync(cancellationToken);
+        return await MapAsync(quote, request, canManage: true, cancellationToken);
+    }
+
+    public async Task<QuoteResponse> CloseAsNotNeededAsync(Guid requestId, Guid quoteId, Guid actorId, string role, CancellationToken cancellationToken = default)
+    {
+        var request = await LoadRequestAsync(requestId, actorId, role, tracking: true, manage: true, cancellationToken);
+        var quote = await LoadQuoteAsync(requestId, quoteId, cancellationToken);
+        if (!request.QuotationIsSeparate || !quote.IsEditable)
+            throw new AuthException("not_a_man_day_draft", "Only the quotation of a man day that was not sent yet can be closed as not needed.", 409);
+
+        quote.Reject(Quote.NotNeededReason);
         await ClearRepliesAsync(request, cancellationToken);
         await quoteRepository.SaveAsync(cancellationToken);
         return await MapAsync(quote, request, canManage: true, cancellationToken);

@@ -20,6 +20,7 @@ public enum QuoteStage
 /// <param name="InspectorId">Only quotations whose request is assigned to this inspector.</param>
 /// <param name="Assigned"><c>true</c> for quotations already given to an inspector, <c>false</c> for those still waiting for one.</param>
 /// <param name="IncludeSuperseded">Also return old revisions that a counter offer replaced. Off by default.</param>
+/// <param name="WorkDoneNotSent">Only the drafts of man days whose inspection is finished (the certificates were submitted) and that were not sent yet.</param>
 public sealed record QuoteListQuery(
     Guid? ManagerId = null,
     QuoteStage? Stage = null,
@@ -30,7 +31,8 @@ public sealed record QuoteListQuery(
     Guid? InspectorId = null,
     bool? Assigned = null,
     DateOnly? From = null,
-    DateOnly? To = null)
+    DateOnly? To = null,
+    bool WorkDoneNotSent = false)
 {
     public const int DefaultPageSize = 50;
     public const int MaxPageSize = 100;
@@ -41,7 +43,8 @@ public sealed record QuoteListQuery(
 /// <c>canEdit</c> is true for a draft the current user may price and send. <c>inspectorId</c>, <c>inspectorName</c> and
 /// <c>scheduledAt</c> are set once the accepted job was given to an inspector; <c>queue</c> (<c>unassigned</c>, <c>assigned</c>
 /// or <c>certify</c>) says where an accepted quotation is and is empty before acceptance; <c>certificates</c> counts the machines of an assigned job whose certificate is submitted, approved or delivered. An inspector only gets their own accepted
-/// quotations and never sees prices: <c>amountPiastres</c> and <c>currency</c> are empty for them.
+/// quotations and never sees prices: <c>amountPiastres</c> and <c>currency</c> are empty for them. <c>workDoneNotSent</c> marks a man day whose
+/// inspection is finished while its quotation is still a draft.
 /// </remarks>
 public sealed record QuoteSummaryResponse(
     Guid Id,
@@ -73,4 +76,5 @@ public sealed record QuoteSummaryResponse(
     Domain.Enums.RequestKind Kind = Domain.Enums.RequestKind.Standard,
     Guid? ReviewerId = null,
     string? ReviewerName = null,
-    string? Currency = null);
+    string? Currency = null,
+    bool WorkDoneNotSent = false);

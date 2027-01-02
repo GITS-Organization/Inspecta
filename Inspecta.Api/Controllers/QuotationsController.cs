@@ -27,7 +27,8 @@ public sealed class QuotationsController(IQuoteService quoteService) : Controlle
     /// To hand out work: <c>stage=accepted&amp;assigned=false</c> lists the accepted quotations still waiting for an
     /// inspector, and <c>inspectorId=...</c> lists what one inspector has been given. Rows show <c>inspectorName</c> and
     /// <c>scheduledAt</c> once assigned. <c>from</c> and <c>to</c> (<c>yyyy-MM-dd</c>, either or both, both days included, UTC) keep only
-    /// the quotations made in that period (<c>createdAt</c>).
+    /// the quotations made in that period (<c>createdAt</c>). <c>workDoneNotSent=true</c> lists only the man days whose inspection is finished while
+    /// their quotation is still a draft; each row says the same in <c>workDoneNotSent</c>.
     /// </remarks>
     [RequirePermission(Permissions.QuotesListAll)]
     [HttpGet]
@@ -42,6 +43,7 @@ public sealed class QuotationsController(IQuoteService quoteService) : Controlle
         [FromQuery] DateOnly? from,
         [FromQuery] DateOnly? to,
         [FromQuery] bool includeSuperseded = false,
+        [FromQuery] bool workDoneNotSent = false,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = QuoteListQuery.DefaultPageSize,
         CancellationToken cancellationToken = default)
@@ -58,7 +60,8 @@ public sealed class QuotationsController(IQuoteService quoteService) : Controlle
             InspectorId: inspectorId,
             Assigned: assigned,
             From: from,
-            To: to);
+            To: to,
+            WorkDoneNotSent: workDoneNotSent);
         return Ok(await quoteService.ListVisibleAsync(actorId, role, query, cancellationToken));
     }
 

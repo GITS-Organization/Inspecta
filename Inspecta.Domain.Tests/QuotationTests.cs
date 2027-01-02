@@ -1991,6 +1991,7 @@ public sealed class QuotationTests
                 .Where(quote => filter.Assigned is not bool assigned || (quote.Request!.InspectorId is not null) == assigned)
                 .Where(quote => filter.RequestStatuses is not { Count: > 0 } statuses || statuses.Contains(quote.Request!.Status))
                 .Where(quote => !filter.CurrentOnly || quote.SupersededAt is null)
+                .Where(quote => !filter.LeaveOutStandIns || quote.Version != 0)
                 .Where(quote => filter.Open is not bool open || (quote.Status == QuoteStatus.Open) == open)
                 .Where(quote => filter.Sent is not bool sent || quote.IsSent == sent)
                 .Where(quote => filter.Accepted is not bool accepted || quote.Status == (accepted ? QuoteStatus.Accepted : QuoteStatus.Rejected))

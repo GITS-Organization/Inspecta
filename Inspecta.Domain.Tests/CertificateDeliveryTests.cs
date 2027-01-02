@@ -230,6 +230,51 @@ public sealed class CertificateDeliveryTests : IDisposable
         Assert.Null(email.InReplyTo);
     }
 
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task DeliveringAManDayWhoseQuotationWasNotSentWarnsAndDoesNotBlock(bool emailEnabled)
+    {
+        await ApprovedJobAsync(fromEmail: true);
+        var draft = Quote.Create(requestId, 1, 0, DateTimeOffset.UtcNow.AddDays(14), coordinator.Id);
+        await using (var db = CreateContext())
+        {
+            db.Quotes.Add(draft);
+            await db.SaveChangesAsync();
+            await db.Database.ExecuteSqlAsync($"UPDATE Requests SET Kind = 'ManDay'");
+        }
+
+        Task<DeliveryPreviewResponse> Preview() => Run(emailEnabled, service => service.PreviewDeliveryAsync(requestId, coordinator.Id, "coordinator"));
+        var preview = await Preview();
+        Assert.Equal(["The quotation of this man day was not sent yet."], preview.Warnings!);
+        Assert.Equal(emailEnabled, preview.CanSend);
+
+        await using (var db = CreateContext())
+        {
+            (await db.Quotes.SingleAsync(quote => quote.Id == draft.Id)).Reject(Quote.NotNeededReason);
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Empty((await Preview()).Warnings!);
+        var delivered = await Run(false, service => service.DeliverManuallyAsync(requestId, coordinator.Id, "coordinator", new ManualDeliveryRequest { DeliveredTo = "Reception" }));
+        Assert.Equal(JobStatus.SentToClient, delivered.RequestStatus);
+    }
+
+    [Fact]
+    public async Task ThePreviewWarnsAlsoWhenEmailingIsNotAvailableAtAll()
+    {
+        await ApprovedJobAsync(fromEmail: true);
+        await using var db = CreateContext();
+        db.Quotes.Add(Quote.Create(requestId, 1, 0, DateTimeOffset.UtcNow.AddDays(14), coordinator.Id));
+        await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlAsync($"UPDATE Requests SET Kind = 'ManDay'");
+        var service = new MachineInspectionService(
+            new EfCertificateRepository(db), new EfRequestRepository(db), new EfUserRepository(db), new EfEquipmentRepository(db), new EfClientRepository(db),
+            pdfServices.GetRequiredService<IPdfGenerator>(), new EfCertificateFileRepository(db), quotes: new EfQuoteRepository(db));
+
+        var preview = await service.PreviewDeliveryAsync(requestId, coordinator.Id, "coordinator");
+
+        Assert.Single(preview.Warnings!);
+    }
+
     [Fact]
     public async Task ThePreviewIsAReadyEmailWithTheCertificatesListedAndNothingMissing()
     {
@@ -1207,7 +1252,8 @@ public sealed class CertificateDeliveryTests : IDisposable
             null,
             delivery,
             jobReports: new CountingReportRepository(new EfJobReportRepository(db), () => Interlocked.Increment(ref reportLoads)),
-            reportOptions: reportOptions);
+            reportOptions: reportOptions,
+            quotes: new EfQuoteRepository(db));
         return await action(service);
     }
 

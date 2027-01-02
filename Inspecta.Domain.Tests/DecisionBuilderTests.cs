@@ -116,6 +116,23 @@ public sealed class DecisionBuilderTests
     }
 
     [Fact]
+    public void A_sent_man_day_quotation_still_counts_after_the_certificates_were_delivered_and_a_machine_job_does_not()
+    {
+        var manDay = Request(JobStatus.SentToClient) with { Kind = RequestKind.ManDay };
+        var machines = Request(JobStatus.SentToClient);
+        var quotes = new[]
+        {
+            new ExecQuote(Guid.NewGuid(), manDay.Id, 0, QuoteStatus.Accepted, At(20), At(20), null, At(-5), true, 0, null),
+            new ExecQuote(Guid.NewGuid(), manDay.Id, 1, QuoteStatus.Open, At(15), null, null, At(-5), false, 4_000, null),
+            new ExecQuote(Guid.NewGuid(), machines.Id, 1, QuoteStatus.Open, At(15), null, null, At(-5), false, 9_000, null)
+        };
+
+        var row = Assert.Single(Build(requests: [manDay, machines], quotes: quotes));
+
+        Assert.Equal(("quotations_unanswered", 15, 4_000L), (row.TitleCode, row.WaitingDays, row.AmountPiastres));
+    }
+
+    [Fact]
     public void Certificates_waiting_more_than_3_days_are_one_violet_row_per_reviewer()
     {
         var hala = Guid.NewGuid();

@@ -23,6 +23,9 @@ public static class WorkFigures
     public static bool InFlight(ExecRequest request) =>
         request.Status is not (JobStatus.QuoteRejected or JobStatus.ClientDeclined or JobStatus.SentToClient);
 
+    /// <summary>The client can still be asked about the quotation: a man day's has its own life and outlives the delivery of its certificates.</summary>
+    public static bool QuotationOpen(ExecRequest request) => InFlight(request) || request.Kind == RequestKind.ManDay;
+
     public static StageGroup GroupOf(JobStatus status) => status switch
     {
         JobStatus.Unassigned or JobStatus.Assigned or JobStatus.TaskAccepted or JobStatus.InProgress => StageGroup.Field,

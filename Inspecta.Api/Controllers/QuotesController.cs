@@ -101,6 +101,23 @@ public sealed class QuotesController(IQuoteService quoteService) : ControllerBas
         return CreatedAtAction(nameof(Get), new { requestId, quoteId = quote.Id }, quote);
     }
 
+    /// <summary>Close the draft of a man day that needs no quotation: nothing is emailed, no invoice is made, and the job goes on.</summary>
+    /// <remarks>
+    /// Only the quotation of a man day that was not sent yet; <c>409 not_a_man_day_draft</c> otherwise. If a quotation is wanted later,
+    /// <c>POST .../quotes</c> opens the same one again with its rows and its number.
+    /// </remarks>
+    [RequirePermission(Permissions.QuotesWork)]
+    [HttpPost("{quoteId:guid}/not-needed")]
+    [ProducesResponseType<QuoteResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<QuoteResponse>> NotNeeded(Guid requestId, Guid quoteId, CancellationToken cancellationToken)
+    {
+        if (!TryGetActor(out var actorId, out var role)) return Unauthorized();
+        return Ok(await quoteService.CloseAsNotNeededAsync(requestId, quoteId, actorId, role, cancellationToken));
+    }
+
     /// <summary>
     /// Save the draft: a price for every item of the request (each exactly once, prices may stay empty),
     /// validity, scope of work, notes and message. Only while the quotation is open and not sent.

@@ -40,6 +40,7 @@ public sealed class EfQuoteRepository(InspectaDbContext dbContext) : IQuoteRepos
             query = query.Where(quote => allowed.Contains(quote.Request!.Status));
         }
         if (filter.CurrentOnly) query = query.Where(quote => quote.SupersededAt == null);
+        if (filter.LeaveOutStandIns) query = query.Where(quote => quote.Version != 0);
         if (filter.CreatedFrom is { } createdFrom) query = query.Where(quote => quote.CreatedAt >= createdFrom);
         if (filter.CreatedUntil is { } createdUntil) query = query.Where(quote => quote.CreatedAt < createdUntil);
         if (filter.Open is true) query = query.Where(quote => quote.Status == QuoteStatus.Open);

@@ -123,5 +123,16 @@ public sealed class ActivityBuilderTests
     }
 
     [Fact]
+    public void A_sent_man_day_quotation_still_expires_after_the_certificates_were_delivered()
+    {
+        var manDay = Request("Nile", JobStatus.SentToClient, scheduled: At(-1)) with { Kind = RequestKind.ManDay };
+        var quote = new ExecQuote(Guid.NewGuid(), manDay.Id, 1, QuoteStatus.Open, At(10), null, null, At(-3), false, 420_000, null);
+
+        var row = Assert.Single(ActivityBuilder.Upcoming(Data([manDay], quotes: [quote]), Today));
+
+        Assert.Equal(("quotationExpiry", "Nile", 420_000L), (row.Kind, row.ClientName, row.AmountPiastres));
+    }
+
+    [Fact]
     public void An_empty_company_has_an_empty_feed() => Assert.Empty(ActivityBuilder.Events(Data()));
 }

@@ -166,7 +166,8 @@ public sealed record DeliveryPreviewResponse(
     string? BodyHtml = null,
     IReadOnlyList<DeliveryReport>? Reports = null,
     long ReportsTotalBytes = 0,
-    long MaxEmailBytes = 0);
+    long MaxEmailBytes = 0,
+    IReadOnlyList<string>? Warnings = null);
 
 /// <summary>One report file of the job that goes in the email unless the coordinator unticks it (send its <c>id</c> in <c>excludedReportIds</c>).</summary>
 public sealed record DeliveryReport(Guid Id, string FileName, long SizeBytes, string? MachineName);

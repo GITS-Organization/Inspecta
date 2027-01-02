@@ -67,7 +67,7 @@ public static class DecisionBuilder
 
         // 5. quotation: one row for the quotations nobody answered for 14 days or more
         var countered = open.Where(item => item.Status == JobStatus.ClientCountered).Select(item => item.Id).ToHashSet();
-        var openRequestIds = open.Select(item => item.Id).ToHashSet();
+        var openRequestIds = requests.Where(WorkFigures.QuotationOpen).Select(item => item.Id).ToHashSet();
         var unanswered = quotes.Where(quote => !quote.IsPlaceholder && quote.Status == QuoteStatus.Open && quote.SentAt is not null && quote.SupersededAt is null
             && openRequestIds.Contains(quote.RequestId) && !countered.Contains(quote.RequestId)
             && today.DayNumber - Services.InvoiceCalendar.Of(quote.SentAt.Value).DayNumber >= 14).ToList();

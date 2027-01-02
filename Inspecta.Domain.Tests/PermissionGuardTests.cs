@@ -142,6 +142,7 @@ public sealed class PermissionGuardTests
         ["QuotesController.Create"] = "admin,technical_manager,coordinator",
         ["QuotesController.DismissReply"] = "admin,technical_manager,coordinator",
         ["QuotesController.Reopen"] = "admin,technical_manager,coordinator",
+        ["QuotesController.NotNeeded"] = "admin,technical_manager,coordinator",
         ["QuotesController.Update"] = "admin,technical_manager,coordinator",
         ["QuotesController.Pdf"] = "admin,technical_manager,coordinator",
         ["QuotesController.Send"] = "admin,technical_manager,coordinator",
