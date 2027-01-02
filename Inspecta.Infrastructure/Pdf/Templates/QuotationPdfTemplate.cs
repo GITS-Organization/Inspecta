@@ -295,6 +295,13 @@ public sealed class QuotationPdfTemplate : QuestPdfTemplate<QuotationPdfModel>
         {
             column.Spacing(10);
             SectionBand(column, sections.Band("scope"));
+            // With a written pricing table this page is only what the coordinator wrote in the Scope box: the services and their prices are in the table.
+            if (model.Headings is not null)
+            {
+                if (model.ScopeOfWork.Count > 0) column.Item().PaddingTop(2).Element(content => ComposePoints(content, null, model.ScopeOfWork));
+                return;
+            }
+
             column.Item().PaddingTop(2).Column(list =>
             {
                 list.Spacing(7);
@@ -341,11 +348,11 @@ public sealed class QuotationPdfTemplate : QuestPdfTemplate<QuotationPdfModel>
                 column.Item().PaddingTop(10).Element(content => ComposePoints(content, "The visit covers", model.ScopeOfWork));
         });
 
-    private static void ComposePoints(IContainer container, string title, IReadOnlyList<string> points) =>
+    private static void ComposePoints(IContainer container, string? title, IReadOnlyList<string> points) =>
         container.Column(column =>
         {
             column.Spacing(4);
-            column.Item().Text(title).Bold().FontSize(11).FontColor(PdfTheme.Navy);
+            if (title is not null) column.Item().Text(title).Bold().FontSize(11).FontColor(PdfTheme.Navy);
             foreach (var point in points)
             {
                 column.Item().Row(row =>
@@ -356,6 +363,70 @@ public sealed class QuotationPdfTemplate : QuestPdfTemplate<QuotationPdfModel>
             }
         });
 
+    private static void ComposePricedItems(TableDescriptor table, QuotationPdfModel model)
+    {
+        table.ColumnsDefinition(columns =>
+        {
+            columns.RelativeColumn(8);
+            columns.RelativeColumn(34);
+            columns.RelativeColumn(14);
+            columns.RelativeColumn(17);
+            columns.RelativeColumn(8);
+            columns.RelativeColumn(19);
+        });
+        table.Header(header =>
+        {
+            HeaderCell(header.Cell(), "Item", center: true);
+            HeaderCell(header.Cell(), "Description", center: true);
+            HeaderCell(header.Cell(), "Unit of Pricing", center: true);
+            HeaderCell(header.Cell(), "Cost Per Item (EGP)", center: true);
+            HeaderCell(header.Cell(), "Qty", center: true);
+            HeaderCell(header.Cell(), "Total Cost (EGP)", center: true);
+        });
+        for (var index = 0; index < model.Items.Count; index++)
+        {
+            var item = model.Items[index];
+            var alternate = index % 2 == 1;
+            BodyCell(table.Cell(), alternate, 8).AlignCenter().Text(Format(index + 1));
+            BodyCell(table.Cell(), alternate, 8).Row(row =>
+            {
+                row.ConstantItem(12).PaddingTop(4).Width(4).Height(4).Svg(PdfAssets.TriangleBulletSvg.Replace("polygon points=\"1,0.5 7,4 1,7.5\"", "circle cx=\"4\" cy=\"4\" r=\"3\""));
+                row.RelativeItem().Text(item.Description);
+            });
+            BodyCell(table.Cell(), alternate, 8).AlignCenter().Text(item.PricingUnit);
+            BodyCell(table.Cell(), alternate, 8).AlignCenter().Text(FormatMoney(item.UnitPricePiastres, model.Currency));
+            BodyCell(table.Cell(), alternate, 8).AlignCenter().Text(Format(item.Quantity));
+            BodyCell(table.Cell(), alternate, 8).AlignCenter().Text(FormatMoney(item.TotalPiastres, model.Currency));
+        }
+    }
+
+    // The table as the coordinator wrote it: five headings of their own, then the currency and the amount, which every table ends with.
+    private static void ComposeWrittenRows(TableDescriptor table, QuotationPdfModel model, IReadOnlyList<string> headings)
+    {
+        table.ColumnsDefinition(columns =>
+        {
+            foreach (var width in new[] { 7, 30, 12, 9, 15, 12, 15 }) columns.RelativeColumn(width);
+        });
+        table.Header(header =>
+        {
+            foreach (var title in headings.Append("Currency").Append("Amount"))
+                header.Cell().Background(PdfTheme.Navy).PaddingVertical(7).PaddingHorizontal(5).AlignMiddle().AlignCenter()
+                    .Text(title).Bold().FontSize(9).FontColor(PdfTheme.White);
+        });
+        for (var index = 0; index < model.Items.Count; index++)
+        {
+            var item = model.Items[index];
+            var cells = item.Cells!;
+            var alternate = index % 2 == 1;
+            IContainer Cell() => table.Cell().Background(alternate ? PdfTheme.RowAlt : PdfTheme.White)
+                .BorderBottom(0.5f).BorderColor(PdfTheme.Line).PaddingVertical(8).PaddingHorizontal(5);
+            Cell().AlignCenter().Text(Format(index + 1));
+            Cell().Text(item.Description);
+            foreach (var text in new[] { cells.Unit, cells.Quantity, cells.UnitPrice, cells.Currency, cells.Amount })
+                Cell().AlignCenter().Text(text);
+        }
+    }
+
     private static void ComposeBudget(IContainer container, QuotationPdfModel model, QuotationCompanyProfile company, Sections sections) =>
         container.Column(column =>
         {
@@ -363,46 +434,16 @@ public sealed class QuotationPdfTemplate : QuestPdfTemplate<QuotationPdfModel>
             SectionBand(column, sections.Band("budget"));
             column.Item().PaddingTop(2).Table(table =>
             {
-                table.ColumnsDefinition(columns =>
-                {
-                    columns.RelativeColumn(8);
-                    columns.RelativeColumn(34);
-                    columns.RelativeColumn(14);
-                    columns.RelativeColumn(17);
-                    columns.RelativeColumn(8);
-                    columns.RelativeColumn(19);
-                });
-                table.Header(header =>
-                {
-                    HeaderCell(header.Cell(), "Item", center: true);
-                    HeaderCell(header.Cell(), "Description", center: true);
-                    HeaderCell(header.Cell(), "Unit of Pricing", center: true);
-                    HeaderCell(header.Cell(), "Cost Per Item (EGP)", center: true);
-                    HeaderCell(header.Cell(), "Qty", center: true);
-                    HeaderCell(header.Cell(), "Total Cost (EGP)", center: true);
-                });
-                for (var index = 0; index < model.Items.Count; index++)
-                {
-                    var item = model.Items[index];
-                    var alternate = index % 2 == 1;
-                    BodyCell(table.Cell(), alternate, 8).AlignCenter().Text(Format(index + 1));
-                    BodyCell(table.Cell(), alternate, 8).Row(row =>
-                    {
-                        row.ConstantItem(12).PaddingTop(4).Width(4).Height(4).Svg(PdfAssets.TriangleBulletSvg.Replace("polygon points=\"1,0.5 7,4 1,7.5\"", "circle cx=\"4\" cy=\"4\" r=\"3\""));
-                        row.RelativeItem().Text(item.Description);
-                    });
-                    BodyCell(table.Cell(), alternate, 8).AlignCenter().Text(item.PricingUnit);
-                    BodyCell(table.Cell(), alternate, 8).AlignCenter().Text(FormatMoney(item.UnitPricePiastres));
-                    BodyCell(table.Cell(), alternate, 8).AlignCenter().Text(Format(item.Quantity));
-                    BodyCell(table.Cell(), alternate, 8).AlignCenter().Text(FormatMoney(item.TotalPiastres));
-                }
+                var written = model.Headings is not null;
+                if (written) ComposeWrittenRows(table, model, model.Headings!);
+                else ComposePricedItems(table, model);
 
                 var total = model.Items.Aggregate(0L, (sum, item) => checked(sum + (item.TotalPiastres ?? 0)));
                 if (model.DiscountPercent <= 0m && model.VatPercent <= 0m)
                 {
-                    table.Cell().ColumnSpan(4).Background(PdfTheme.Band).Padding(7).Text(string.Empty);
+                    table.Cell().ColumnSpan(written ? 5u : 4u).Background(PdfTheme.Band).Padding(7).Text(string.Empty);
                     table.Cell().Background(PdfTheme.Band).PaddingVertical(7).AlignCenter().Text("Total").Bold();
-                    table.Cell().Background(PdfTheme.Band).PaddingVertical(7).AlignCenter().Text(FormatMoney(total)).Bold();
+                    table.Cell().Background(PdfTheme.Band).PaddingVertical(7).AlignCenter().Text(FormatMoney(total, model.Currency)).Bold();
                     return;
                 }
 
@@ -415,7 +456,7 @@ public sealed class QuotationPdfTemplate : QuestPdfTemplate<QuotationPdfModel>
                 void SummaryRow(string label, string value, bool shaded, bool bold)
                 {
                     IContainer Shade(IContainer cell) => shaded ? cell.Background(PdfTheme.Band) : cell;
-                    Shade(table.Cell().ColumnSpan(3)).Padding(7).Text(string.Empty);
+                    Shade(table.Cell().ColumnSpan(written ? 4u : 3u)).Padding(7).Text(string.Empty);
                     var labelText = Shade(table.Cell().ColumnSpan(2)).PaddingVertical(7).AlignCenter().Text(label);
                     var valueText = Shade(table.Cell()).PaddingVertical(7).AlignCenter().Text(value);
                     if (bold)
@@ -425,19 +466,19 @@ public sealed class QuotationPdfTemplate : QuestPdfTemplate<QuotationPdfModel>
                     }
                 }
 
-                SummaryRow("Total", FormatMoney(total), shaded: true, bold: true);
+                SummaryRow("Total", FormatMoney(total, model.Currency), shaded: true, bold: true);
                 if (model.DiscountPercent > 0m)
                 {
-                    SummaryRow($"Discount ({percent}%)", "- " + FormatMoney(discount), shaded: false, bold: false);
-                    SummaryRow("Total after discount", FormatMoney(total - discount), shaded: true, bold: true);
+                    SummaryRow($"Discount ({percent}%)", "- " + FormatMoney(discount, model.Currency), shaded: false, bold: false);
+                    SummaryRow("Total after discount", FormatMoney(total - discount, model.Currency), shaded: true, bold: true);
                 }
 
                 // The VAT is optional (0 leaves it out). It is on the total after the discount, by the same function as in the quotation.
                 if (model.VatPercent > 0m)
                 {
                     var vat = Quote.VatOf(total - discount, model.VatPercent);
-                    SummaryRow($"VAT ({model.VatPercent.ToString("0.##", CultureInfo.InvariantCulture)}%)", FormatMoney(vat), shaded: false, bold: false);
-                    SummaryRow("Total including VAT", FormatMoney(total - discount + vat), shaded: true, bold: true);
+                    SummaryRow($"VAT ({model.VatPercent.ToString("0.##", CultureInfo.InvariantCulture)}%)", FormatMoney(vat, model.Currency), shaded: false, bold: false);
+                    SummaryRow("Total including VAT", FormatMoney(total - discount + vat, model.Currency), shaded: true, bold: true);
                 }
             });
 
@@ -607,13 +648,7 @@ public sealed class QuotationPdfTemplate : QuestPdfTemplate<QuotationPdfModel>
 
     internal static string Format(int value) => value.ToString(CultureInfo.InvariantCulture);
 
-    // Prices are stored in piastres. Whole amounts print without decimals ("12,000 EGP"); an item without a price prints as a dash.
-    internal static string FormatMoney(long? piastres)
-    {
-        if (piastres is not long value) return "—";
-        var format = value % 100 == 0 ? "N0" : "N2";
-        return (value / 100m).ToString(format, CultureInfo.InvariantCulture) + " EGP";
-    }
+    internal static string FormatMoney(long? piastres, string currency) => PdfMoney.Format(piastres, currency);
 
     private static string SafeFileName(string value)
     {

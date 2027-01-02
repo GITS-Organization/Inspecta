@@ -150,4 +150,32 @@ public sealed class QuotationLayoutLimitsTests
         Assert.Equal("%PDF-", Encoding.ASCII.GetString(pdf.Content, 0, 5));
         Assert.True(PageCount(pdf.Content) > 5);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ATableFilledToItsLimitsWithWordsThatNeverBreakIsDrawn(bool builtIn)
+    {
+        using var provider = Provider();
+        var amount = PdfMoney.Number(QuoteItem.MaxRowPiastres - 1);
+        var rows = Enumerable.Range(0, Domain.Entities.Quote.MaxRows).Select(index => new QuotationPdfItem(
+            "Service", Word('d', QuoteItem.MaxDescriptionLength), null, 1, null, "Per Visit",
+            index % 2 == 0
+                ? new QuotationPdfCells(Word('u', QuoteItem.MaxUnitLength), Word('8', QuoteItem.MaxQuantityLength), amount, "USD", amount, QuoteItem.MaxRowPiastres - 1)
+                : new QuotationPdfCells(Word('u', QuoteItem.MaxUnitLength), Word('q', QuoteItem.MaxQuantityLength), Word('p', QuoteItem.MaxPriceTextLength), "", Word('w', QuoteItem.MaxAmountTextLength), 0))).ToArray();
+        var model = QuotationCompanyContentTests.Model() with
+        {
+            Items = rows,
+            ScopeOfWork = [],
+            Headings = Enumerable.Repeat(Word('H', Domain.Entities.Quote.MaxHeadingLength), 5).ToArray(),
+            Currency = "USD",
+            DiscountPercent = 10,
+            VatPercent = 14
+        };
+        if (!builtIn) model = model with { Branding = Nour(), Company = Nour().ToQuotationProfile() };
+
+        var pdf = provider.GetRequiredService<IPdfGenerator>().Generate(model);
+
+        Assert.Equal("%PDF-", Encoding.ASCII.GetString(pdf.Content, 0, 5));
+    }
 }

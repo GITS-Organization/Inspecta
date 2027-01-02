@@ -537,6 +537,18 @@ internal static class IntegrityProposalLayout
         {
             column.Spacing(10);
             SectionTitle(column, "scope", NumberOf(sections, "scope"), "Scope of Work");
+            // With a written pricing table this page is only what the coordinator wrote in the Scope box: the services and their prices are in the table.
+            if (model.Headings is not null)
+            {
+                if (model.ScopeOfWork.Count > 0)
+                    column.Item().PaddingTop(6).Column(points =>
+                    {
+                        points.Spacing(6);
+                        foreach (var point in model.ScopeOfWork) Bullet(points, point);
+                    });
+                return;
+            }
+
             column.Item().PaddingTop(6).Column(list =>
             {
                 list.Spacing(6);
@@ -644,7 +656,8 @@ internal static class IntegrityProposalLayout
         {
             column.Spacing(12);
             SectionTitle(column, "pricing", NumberOf(sections, "pricing"), "Cost and Pricing");
-            column.Item().PaddingTop(8).Table(table =>
+            if (model.Headings is { } headings) column.Item().PaddingTop(8).Element(table => ComposeWrittenTable(table, model, headings));
+            else column.Item().PaddingTop(8).Table(table =>
             {
                 table.ColumnsDefinition(columns =>
                 {
@@ -672,8 +685,8 @@ internal static class IntegrityProposalLayout
                     BodyCell(table.Cell(), alternate, 7).Text(item.Description);
                     BodyCell(table.Cell(), alternate, 7).AlignCenter().Text(item.PricingUnit).Bold().FontSize(9);
                     BodyCell(table.Cell(), alternate, 7).AlignCenter().Text(QuotationPdfTemplate.Format(item.Quantity)).Bold().FontSize(9);
-                    BodyCell(table.Cell(), alternate, 7).AlignCenter().Text(QuotationPdfTemplate.FormatMoney(item.UnitPricePiastres)).Bold().FontSize(9);
-                    BodyCell(table.Cell(), alternate, 7).AlignCenter().Text(QuotationPdfTemplate.FormatMoney(item.TotalPiastres)).Bold().FontSize(9);
+                    BodyCell(table.Cell(), alternate, 7).AlignCenter().Text(QuotationPdfTemplate.FormatMoney(item.UnitPricePiastres, model.Currency)).Bold().FontSize(9);
+                    BodyCell(table.Cell(), alternate, 7).AlignCenter().Text(QuotationPdfTemplate.FormatMoney(item.TotalPiastres, model.Currency)).Bold().FontSize(9);
                 }
             });
 
@@ -688,6 +701,36 @@ internal static class IntegrityProposalLayout
             {
                 column.Item().AlignRight().Width(250).Element(totals => ComposeTotals(totals, model));
                 column.Item().Element(remarks => ComposeRemarks(remarks, notes));
+            }
+        });
+
+    // The table as the coordinator wrote it: five headings of their own, then the currency and the amount, which every table ends with.
+    private static void ComposeWrittenTable(IContainer container, QuotationPdfModel model, IReadOnlyList<string> headings) =>
+        container.Table(table =>
+        {
+            table.ColumnsDefinition(columns =>
+            {
+                foreach (var width in new[] { 7, 31, 12, 9, 14, 12, 15 }) columns.RelativeColumn(width);
+            });
+            table.Header(header =>
+            {
+                var titles = headings.Append("Currency").Append("Amount").ToArray();
+                for (var index = 0; index < titles.Length; index++)
+                {
+                    var cell = header.Cell().Background(Navy).PaddingVertical(6.5f).PaddingHorizontal(5).AlignMiddle();
+                    (index == 1 ? cell : cell.AlignCenter()).Text(titles[index].ToUpperInvariant()).Bold().FontSize(7.5f).LetterSpacing(0.04f).FontColor(White);
+                }
+            });
+            for (var index = 0; index < model.Items.Count; index++)
+            {
+                var item = model.Items[index];
+                var cells = item.Cells!;
+                var alternate = index % 2 == 1;
+                IContainer Cell() => table.Cell().Background(alternate ? RowTint : White).BorderBottom(0.4f).BorderColor(Line).PaddingVertical(7).PaddingHorizontal(5);
+                Cell().AlignCenter().Text(QuotationPdfTemplate.Format(index + 1)).Bold().FontSize(9).FontColor(Blue);
+                Cell().Text(item.Description);
+                foreach (var text in new[] { cells.Unit, cells.Quantity, cells.UnitPrice, cells.Currency, cells.Amount })
+                    Cell().AlignCenter().Text(text).Bold().FontSize(9);
             }
         });
 
@@ -742,14 +785,14 @@ internal static class IntegrityProposalLayout
             static string Percent(string label, decimal percent) =>
                 percent > 0m ? $"{label} ({percent.ToString("0.##", CultureInfo.InvariantCulture)}%)" : label;
 
-            Row("Subtotal", QuotationPdfTemplate.FormatMoney(subtotal));
-            Row(Percent("Discount", model.DiscountPercent), model.DiscountPercent > 0m ? "- " + QuotationPdfTemplate.FormatMoney(discount) : null);
-            Row(Percent("VAT", model.VatPercent), model.VatPercent > 0m ? QuotationPdfTemplate.FormatMoney(vat) : null);
+            Row("Subtotal", QuotationPdfTemplate.FormatMoney(subtotal, model.Currency));
+            Row(Percent("Discount", model.DiscountPercent), model.DiscountPercent > 0m ? "- " + QuotationPdfTemplate.FormatMoney(discount, model.Currency) : null);
+            Row(Percent("VAT", model.VatPercent), model.VatPercent > 0m ? QuotationPdfTemplate.FormatMoney(vat, model.Currency) : null);
 
             column.Item().Background(Green).MinHeight(rowHeight).AlignMiddle().PaddingVertical(15).Row(row =>
             {
                 row.RelativeItem().PaddingLeft(10).Text("TOTAL").Bold().FontSize(11).LetterSpacing(0.2f).FontColor(White);
-                row.ConstantItem(112).AlignCenter().Text(QuotationPdfTemplate.FormatMoney(subtotal - discount + vat)).Bold().FontSize(10.5f).FontColor(White);
+                row.ConstantItem(112).AlignCenter().Text(QuotationPdfTemplate.FormatMoney(subtotal - discount + vat, model.Currency)).Bold().FontSize(10.5f).FontColor(White);
             });
         });
 

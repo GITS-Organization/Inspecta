@@ -33,7 +33,8 @@ internal static class QuotationPdfModelFactory
             quote.Message,
             items
                 .Select(item => new QuotationPdfItem(
-                    item.Type, item.Description ?? item.Type, item.PrNumber, item.Quantity, item.UnitPricePiastres, item.PricingUnit))
+                    item.Type, item.Description ?? item.Type, item.PrNumber, item.Quantity, item.UnitPricePiastres, item.PricingUnit,
+                    Cells(item, quote.Currency)))
                 .ToArray(),
             quote.GetScopeOfWork(),
             quote.GetNotes(),
@@ -45,7 +46,20 @@ internal static class QuotationPdfModelFactory
             print?.PreparedByPhone,
             print?.PreparedByEmail,
             quote.HeaderTitle,
-            print?.Client);
+            print?.Client,
+            quote.GetPricingHeadings(),
+            quote.Currency);
+    }
+
+    // A written row as it is printed. The currency stands beside a number only, never beside a word such as "Included".
+    private static QuotationPdfCells? Cells(QuoteItem item, string currency)
+    {
+        if (item.Cells is not { } cells) return null;
+        var unitPrice = cells.UnitPriceText ?? (item.UnitPricePiastres is long price ? PdfMoney.Number(price) : string.Empty);
+        var amount = item.TotalPiastres > 0 ? PdfMoney.Number(item.TotalPiastres) : item.AmountWord ?? PdfMoney.None;
+        return new QuotationPdfCells(
+            cells.Unit ?? string.Empty, cells.Quantity ?? string.Empty, unitPrice,
+            item.TotalPiastres > 0 || item.UnitPricePiastres is not null ? currency : string.Empty, amount, item.TotalPiastres);
     }
 
     // "Mobile crane, Air receiver": the distinct item types in order. What the document prints as its subject until the coordinator types one.

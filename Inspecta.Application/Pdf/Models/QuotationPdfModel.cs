@@ -14,6 +14,8 @@ namespace Inspecta.Application.Pdf.Models;
 /// <param name="PreparedByPhone">Printed under the signature when there is one.</param>
 /// <param name="PreparedByEmail">Printed under the signature, after the phone, when there is one.</param>
 /// <param name="VatPercent">VAT on the total after the discount; above 0 the budget table shows the VAT and the total including it, 0 prints nothing about VAT.</param>
+/// <param name="Headings">The five headings of a pricing table the coordinator wrote; null prints the items the earlier way.</param>
+/// <param name="Currency">The currency of every amount.</param>
 public sealed record QuotationPdfModel(
     string ProposalNumber,
     string QuotationNumber,
@@ -37,7 +39,9 @@ public sealed record QuotationPdfModel(
     string? PreparedByPhone = null,
     string? PreparedByEmail = null,
     string? HeaderTitle = null,
-    QuotationClientDetails? Client = null);
+    QuotationClientDetails? Client = null,
+    IReadOnlyList<string>? Headings = null,
+    string Currency = "EGP");
 
 /// <summary>One line of the scope of work and budget tables.</summary>
 /// <param name="Type">Short name used in the numbered scope list, for example <c>Mobile crane</c>.</param>
@@ -47,7 +51,11 @@ public sealed record QuotationPdfItem(
     string? PrNumber,
     int Quantity,
     long? UnitPricePiastres,
-    string PricingUnit)
+    string PricingUnit,
+    QuotationPdfCells? Cells = null)
 {
-    public long? TotalPiastres => UnitPricePiastres is long price ? checked(price * Quantity) : null;
+    public long? TotalPiastres => Cells is not null ? Cells.AmountPiastres : UnitPricePiastres is long price ? checked(price * Quantity) : null;
 }
+
+/// <summary>One row of a written pricing table: every text as it is printed, and the amount the totals add.</summary>
+public sealed record QuotationPdfCells(string Unit, string Quantity, string UnitPrice, string Currency, string Amount, long AmountPiastres);

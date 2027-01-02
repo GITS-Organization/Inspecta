@@ -1,6 +1,7 @@
 using Inspecta.Application.Contracts.Quotations;
 using Inspecta.Application.Contracts.Requests;
 using Inspecta.Application.Exceptions;
+using Inspecta.Application.Pdf.Models;
 using Inspecta.Domain.Entities;
 using Inspecta.Domain.Enums;
 using static Inspecta.Domain.Tests.QuotationTests;
@@ -355,6 +356,47 @@ public sealed class QuotationTableTests
 
         Assert.True(preview.CanSend);
         Assert.Equal(["The scope of work is empty: its page will show only the title."], preview.Warnings);
+    }
+
+    private static async Task<QuotationPdfModel> PdfModel(Fixture fixture, Guid quote)
+    {
+        await fixture.Service.GetPdfAsync(fixture.Request.Id, quote, CoordinatorId, "coordinator");
+        return fixture.Pdf.LastModel!;
+    }
+
+    [Fact]
+    public async Task ThePdfModelCarriesTheTableAsWritten()
+    {
+        var fixture = new Fixture();
+        var quote = await Open(fixture);
+        await Save(fixture, quote.Id, Table(ManDayRow, TransportRow, IncludedRow, Row("Not priced yet")) with { Headings = ["", "Item", "", "", ""], Currency = "USD" });
+
+        var model = await PdfModel(fixture, quote.Id);
+
+        Assert.Equal(["No.", "Item", "Unit", "Qty", "Unit price"], model.Headings);
+        Assert.Equal("USD", model.Currency);
+        Assert.Equal(
+            [
+                new QuotationPdfCells("Day", "3", "4,500", "USD", "13,500", 1_350_000),
+                new QuotationPdfCells("Lump sum", "", "", "USD", "1,500", 150_000),
+                new QuotationPdfCells("", "", "", "", "Included", 0),
+                new QuotationPdfCells("", "", "", "", "—", 0)
+            ], model.Items.Select(item => item.Cells));
+        Assert.Equal([1_350_000L, 150_000L, 0L, 0L], model.Items.Select(item => item.TotalPiastres!.Value));
+    }
+
+    [Fact]
+    public async Task AQuotationWithoutATableHasNoHeadingsInThePdfModel()
+    {
+        var fixture = new Fixture();
+        var quote = await Open(fixture);
+        await fixture.Service.UpdateAsync(fixture.Request.Id, quote.Id, CoordinatorId, "coordinator", EarlierSave(fixture));
+
+        var model = await PdfModel(fixture, quote.Id);
+
+        Assert.Null(model.Headings);
+        Assert.All(model.Items, item => Assert.Null(item.Cells));
+        Assert.Equal(4 * 850_000, model.Items[1].TotalPiastres);
     }
 
     [Fact]
