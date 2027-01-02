@@ -625,10 +625,15 @@ public sealed class InspectionRequest
             throw new ArgumentException("Every certificate needs at least one serial number.", nameof(shares));
 
         var item = FindItem(itemId);
+        // The shares are one gear, as in DivideItem, so its price is asked for once.
+        var groupId = item.DivisionGroupId ?? Guid.NewGuid();
+        var total = item.DivisionTotal ?? shares.Sum(share => share.Count);
+        item.JoinDivision(groupId, total);
         var added = new List<RequestItem>();
         for (var index = 1; index < shares.Count; index++)
         {
             var copy = item.CopyWith(shares[index].Count, string.Join(separator, shares[index]));
+            copy.JoinDivision(groupId, total);
             Items.Add(copy);
             added.Add(copy);
         }

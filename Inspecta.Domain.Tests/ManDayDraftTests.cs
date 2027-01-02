@@ -316,6 +316,28 @@ public sealed class ManDayDraftTests
         Assert.Equal(placeholder.Id, Assert.Single(await fixture.Service.ListVisibleAsync(Inspector, "inspector", new QuoteListQuery())).Id);
     }
 
+    [Fact]
+    public async Task AManDayIsListedOnceAfterARefusalAndANewQuotation()
+    {
+        var (fixture, _, first) = await WithDraft(JobStatus.InProgress);
+        await Save(fixture, first.Id);
+        await Send(fixture, first.Id);
+        await Decide(fixture, first.Id, QuoteStatus.Rejected, "Too expensive.");
+        Assert.Equal(first.Id, Assert.Single(await FullList(fixture)).Id);
+
+        var second = await Open(fixture);
+
+        Assert.Equal(second.Id, Assert.Single(await FullList(fixture)).Id);
+        var refused = (await fixture.Quotes.GetByIdAsync(first.Id))!;
+        Assert.Equal((QuoteStatus.Rejected, "Too expensive.", false), (refused.Status, refused.ClientReply, refused.IsCurrent)); // what the client said is kept
+
+        await Save(fixture, second.Id);
+        await Send(fixture, second.Id);
+        await Decide(fixture, second.Id, QuoteStatus.Accepted);
+        Assert.Equal(second.Id, Assert.Single(await FullList(fixture)).Id);
+        Assert.Single(fixture.Invoices.Items);
+    }
+
     public static TheoryData<JobStatus, bool> WorkDone => new()
     {
         { JobStatus.Assigned, false }, { JobStatus.InProgress, false },
@@ -421,5 +443,24 @@ public sealed class ManDayDraftTests
         var draft = await Open(fixture);
 
         Assert.Equal([("Chain Sling grade 4", 12), ("Forklift Truck", 1)], draft.MachinesToAdd!.Select(machine => (machine.Description, machine.Quantity)).Order());
+    }
+
+    [Fact]
+    public async Task AGearSplitTheEarlierWayIsOfferedOnceAndNotAfterItsRow()
+    {
+        var (fixture, _) = await Earlier(JobStatus.InProgress);
+        fixture.Request.AddMachine(RequestItem.Create("Chain Sling grade 4", 4), Inspector);
+        var sling = fixture.Request.Items.Single();
+        fixture.Request.SplitItem(sling.Id, [["1", "2"], ["3", "4"]], "-", Inspector);
+        var draft = await Open(fixture);
+
+        var offered = Assert.Single(draft.MachinesToAdd!);
+        Assert.Equal(("Chain Sling grade 4", 4), (offered.Description, offered.Quantity));
+
+        var saved = await fixture.Service.UpdateAsync(fixture.Request.Id, draft.Id, CoordinatorId, "coordinator", new UpdateQuoteRequest
+        {
+            ProposalNumber = "INT/700/2027 rev01", Table = QuotationTableTests.Table(QuotationTableTests.Row("Chain Sling", "4", 10_000, machine: sling.Id))
+        });
+        Assert.Empty(saved.MachinesToAdd!);
     }
 }

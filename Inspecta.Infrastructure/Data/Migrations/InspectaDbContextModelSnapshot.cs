@@ -851,6 +851,7 @@ namespace Inspecta.Infrastructure.Data.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("Kind")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasMaxLength(16)
@@ -1776,6 +1777,7 @@ namespace Inspecta.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(24)
                         .HasColumnType("character varying(24)");
@@ -1788,6 +1790,7 @@ namespace Inspecta.Infrastructure.Data.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<DateTimeOffset?>("SupersededAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Type")

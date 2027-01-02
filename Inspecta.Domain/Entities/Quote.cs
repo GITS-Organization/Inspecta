@@ -491,6 +491,19 @@ public sealed class Quote
         UpdatedAt = SupersededAt.Value;
     }
 
+    /// <summary>
+    /// Marks a quotation the client refused as replaced by the next one: a man day goes on after a refusal, so it can get another quotation. What the
+    /// client answered, and when, is kept.
+    /// </summary>
+    public void SupersedeRefused()
+    {
+        if (Status != QuoteStatus.Rejected || SentAt is null || SupersededAt is not null)
+            throw new InvalidOperationException("Only the current quotation that the client refused can be replaced this way.");
+
+        SupersededAt = DateTimeOffset.UtcNow;
+        UpdatedAt = SupersededAt.Value;
+    }
+
     /// <summary>The reason kept on a man day's draft that nobody needs to send.</summary>
     public const string NotNeededReason = "No quotation needed.";
 

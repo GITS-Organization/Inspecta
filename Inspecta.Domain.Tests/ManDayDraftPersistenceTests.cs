@@ -111,6 +111,59 @@ public sealed class ManDayDraftPersistenceTests : IDisposable
     }
 
     [Fact]
+    public async Task ARequestGivenToAnInspectorIsNotOverwrittenByASendThatStartedBefore()
+    {
+        var request = InspectionRequest.Create("Al Noor", "Cairo", clientId, [RequestItem.Create("Crane", 1)], coordinator.Id, managerId: manager.Id, manDayDays: 1);
+        request.TransitionTo(JobStatus.QuoteDraft, coordinator.Id);
+        await using (var db = Context()) { db.Requests.Add(request); await db.SaveChangesAsync(); }
+
+        await using var sending = Context();
+        await using var assigning = Context();
+        var loadedBefore = await sending.Requests.SingleAsync(value => value.Id == request.Id);
+        (await assigning.Requests.SingleAsync(value => value.Id == request.Id)).AssignBeforeQuotation(inspector.Id, DateTimeOffset.UtcNow.AddDays(1), coordinator.Id);
+        await assigning.SaveChangesAsync();
+        loadedBefore.TransitionTo(JobStatus.QuoteSent, coordinator.Id);
+
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => sending.SaveChangesAsync());
+        await using var check = Context();
+        Assert.Equal(JobStatus.Assigned, (await check.Requests.SingleAsync(value => value.Id == request.Id)).Status);
+    }
+
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task AQuotationCannotBeAcceptedAndReplacedAtOnce(bool acceptedFirst)
+    {
+        var manDay = await Create(prepareQuotation: false);
+        var quote = Quote.Create(manDay.Id, 2, 5_000, DateTimeOffset.UtcNow.AddDays(10), coordinator.Id, requestNumber: "INT/9/2027 rev01");
+        quote.SetDraftDetails([QuoteItem.Row(null, null, null, "Man day", "Day", "1", 5_000, null, null, null)], null, "Al Noor");
+        quote.Send();
+        await using (var db = Context()) { db.Quotes.Add(quote); await db.SaveChangesAsync(); }
+
+        await using var accepting = Context();
+        await using var replacing = Context();
+        (await accepting.Quotes.SingleAsync(value => value.Id == quote.Id)).RecordClientDecision(QuoteStatus.Accepted);
+        (await replacing.Quotes.SingleAsync(value => value.Id == quote.Id)).Supersede();
+        var (first, second) = acceptedFirst ? (accepting, replacing) : (replacing, accepting);
+
+        await first.SaveChangesAsync();
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => second.SaveChangesAsync());
+    }
+
+    [Fact]
+    public async Task TwoPeopleWorkingOnTheSameJobDoNotStopEachOther()
+    {
+        var manDay = await Create(prepareQuotation: false);
+        await using var first = Context();
+        await using var second = Context();
+        var one = await first.Requests.SingleAsync(value => value.Id == manDay.Id);
+        var two = await second.Requests.SingleAsync(value => value.Id == manDay.Id);
+        one.TransitionTo(JobStatus.TaskAccepted, inspector.Id);
+        await first.SaveChangesAsync();
+        two.UseReviewer(manager.Id);
+
+        await second.SaveChangesAsync();
+    }
+
+    [Fact]
     public async Task AFailedSaveLeavesNeitherTheJobNorItsDraft()
     {
         await Assert.ThrowsAsync<IOException>(() => Create(prepareQuotation: true, quotes => new FailsOnTheSecond(quotes)));

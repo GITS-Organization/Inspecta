@@ -154,7 +154,9 @@ public sealed class InspectaDbContext(
         request.Property(item => item.Status).HasConversion<string>().HasMaxLength(32);
         request.Property(item => item.Source).HasConversion<string>().HasMaxLength(24);
         request.Property(item => item.Triage).HasConversion<string>().HasMaxLength(16);
-        request.Property(item => item.Kind).HasConversion<string>().HasMaxLength(16).HasDefaultValue(RequestKind.Standard);
+        // Giving a request to an inspector as a man day changes its kind once: a send or an acceptance that read it before that is refused, not saved over it.
+        // Only the kind is checked, so the daily work on a job never stops a colleague.
+        request.Property(item => item.Kind).HasConversion<string>().HasMaxLength(16).HasDefaultValue(RequestKind.Standard).IsConcurrencyToken();
         request.HasIndex(item => new { item.Triage, item.CreatedAt });
         request.HasMany(item => item.Items).WithOne(item => item.Request).HasForeignKey(item => item.RequestId).OnDelete(DeleteBehavior.Cascade);
         request.HasMany(item => item.Certificates).WithOne(item => item.Request)
@@ -213,7 +215,9 @@ public sealed class InspectaDbContext(
         quote.HasKey(item => item.Id);
         quote.HasQueryFilter(item => IsTenantAdmin ||
             TenantId != null && item.Request != null && item.Request.ManagerId == TenantId);
-        quote.Property(item => item.Status).HasConversion<string>().HasMaxLength(24);
+        // A quotation cannot be answered and replaced at the same moment: the first to save wins, the other is refused.
+        quote.Property(item => item.Status).HasConversion<string>().HasMaxLength(24).IsConcurrencyToken();
+        quote.Property(item => item.SupersededAt).IsConcurrencyToken();
         quote.Property(item => item.Type).HasConversion<string>().HasMaxLength(24);
         quote.Property(item => item.ContactName).HasMaxLength(200);
         quote.Property(item => item.Subject).HasMaxLength(Quote.MaxSubjectLength);

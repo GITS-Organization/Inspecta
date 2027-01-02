@@ -264,6 +264,7 @@ public sealed class QuoteService(
 
         var previous = quotes.MaxBy(quote => quote.Version) is { } latest ? await quoteRepository.GetByIdAsync(latest.Id, cancellationToken) : null;
         if (previous?.Status == QuoteStatus.Open) previous.Supersede();
+        else if (previous?.Status == QuoteStatus.Rejected) previous.SupersedeRefused();
         return previous;
     }
 
