@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Inspecta.Domain.Tests;
@@ -46,7 +47,7 @@ public sealed class ApiHttpTests : IClassFixture<ApiHttpTests.Api>
                              value.ServiceType == typeof(DbContextOptions<InspectaDbContext>)
                              || value.ServiceType == typeof(Microsoft.EntityFrameworkCore.Infrastructure.IDbContextOptionsConfiguration<InspectaDbContext>)).ToList())
                     services.Remove(descriptor);
-                services.AddDbContext<InspectaDbContext>(options => options.UseSqlite(connection));
+                services.AddDbContext<InspectaDbContext>(options => options.UseSqlite(connection).ReplaceService<IModelCustomizer, SqliteDatesAsText>());
             });
         }
 

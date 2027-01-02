@@ -54,13 +54,29 @@ public sealed class CrossTenantApiTests : IClassFixture<ApiHttpTests.Api>
             Assert.False(body.Contains(secret, StringComparison.OrdinalIgnoreCase), $"{what}: the answer contains '{secret}': {body}");
     }
 
-    /// <summary>A list: whatever the status, none of A's text is in it.</summary>
+    /// <summary>A list that answered, and none of A's text is in it. An error answer carries no rows, so it would prove nothing.</summary>
     private static async Task NoLeak(HttpResponseMessage response, string what, params string[] secrets)
     {
         var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"{what}: a list must answer 200 to prove anything, got {(int)response.StatusCode}: {body}");
         foreach (var secret in secrets.Append(Marker))
             Assert.False(body.Contains(secret, StringComparison.OrdinalIgnoreCase), $"{what} shows another tenant's data: {secret}");
     }
+
+    /// <summary>The same list for both companies: A finds its own row in it, so the list really reads, and B does not.</summary>
+    private static async Task ListIsolated(HttpClient a, HttpClient b, string path, string secret)
+    {
+        var own = await a.GetAsync(path);
+        var body = await own.Content.ReadAsStringAsync();
+        Assert.True(own.StatusCode == HttpStatusCode.OK, $"{path}: its own company got {(int)own.StatusCode}: {body}");
+        Assert.True(body.Contains(secret, StringComparison.OrdinalIgnoreCase), $"{path}: its own company does not find '{secret}'");
+        await NoLeak(await b.GetAsync(path), path, secret);
+    }
+
+    [Fact]
+    public async Task TheCheckFailsWhenAListDoesNotAnswer() =>
+        await Assert.ThrowsAnyAsync<Xunit.Sdk.XunitException>(() =>
+            NoLeak(new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent("{}") }, "probe"));
 
     [Fact]
     public async Task TheCheckFailsWhenAnotherTenantGetsASuccess()
@@ -92,9 +108,8 @@ public sealed class CrossTenantApiTests : IClassFixture<ApiHttpTests.Api>
         await Denied(await b.PutAsJsonAsync($"/api/v1/clients/{client.Id}", new { name = "Hijacked" }), "PUT client");
         await Denied(await b.DeleteAsync($"/api/v1/clients/{client.Id}"), "DELETE client");
         await Denied(await b.GetAsync($"/api/v1/clients/{client.Id}/emails"), "GET client emails");
-        await NoLeak(await b.GetAsync("/api/v1/clients"), "client list", client.Id.ToString());
-
         var a = await ManagerA();
+        await ListIsolated(a, b, "/api/v1/clients", client.Id.ToString());
         var still = await a.GetAsync($"/api/v1/clients/{client.Id}");
         Assert.Equal(HttpStatusCode.OK, still.StatusCode);
         Assert.Contains(Marker, await still.Content.ReadAsStringAsync());
@@ -111,10 +126,7 @@ public sealed class CrossTenantApiTests : IClassFixture<ApiHttpTests.Api>
         var b = await ManagerB();
 
         await Denied(await b.DeleteAsync($"/api/v1/client-mail-rules/{rule.Id}"), "DELETE rule", pattern);
-        await NoLeak(await b.GetAsync("/api/v1/client-mail-rules"), "rule list", pattern);
-
-        var a = await ManagerA();
-        Assert.Contains(pattern, await (await a.GetAsync("/api/v1/client-mail-rules")).Content.ReadAsStringAsync());
+        await ListIsolated(await ManagerA(), b, "/api/v1/client-mail-rules", pattern);
     }
 
     [Fact]
@@ -122,7 +134,11 @@ public sealed class CrossTenantApiTests : IClassFixture<ApiHttpTests.Api>
     {
         var coordinator = api.AddUser($"requests-coordinator-{Next()}@example.com", UserRole.Coordinator, api.ManagerA);
         var request = InspectionRequest.Create($"{Marker} client {Next()}", "Cairo", null, [RequestItem.Create("Mobile crane", 1)], coordinator.Id, managerId: api.ManagerA);
-        api.SeedAs(db => db.Requests.Add(request));
+        var maybe = InspectionRequest.CreateFromEmail(
+            api.ManagerA, coordinator.Id,
+            new IncomingEmail("1", 1, "Do you inspect cranes?", null, "buyer@a-only.example", $"{Marker} buyer", "A question", [], [], [], [], [], "<1@a-only>", null, null, DateTimeOffset.UtcNow),
+            triage: RequestTriage.Maybe);
+        api.SeedAs(db => db.Requests.AddRange(request, maybe));
         var b = await ManagerB();
         var id = request.Id;
 
@@ -131,15 +147,14 @@ public sealed class CrossTenantApiTests : IClassFixture<ApiHttpTests.Api>
         await Denied(await b.GetAsync($"/api/v1/requests/{id}/suggestions"), "GET request suggestions");
         await Denied(await b.GetAsync($"/api/v1/requests/{id}/timeline"), "GET request timeline");
         await Denied(await b.PostAsJsonAsync($"/api/v1/requests/{id}/transfer", new { coordinatorId = coordinator.Id }), "transfer request", coordinator.Email);
-        await NoLeak(await b.GetAsync("/api/v1/team/coordinators"), "team coordinators", coordinator.Email);
         await Denied(await b.DeleteAsync($"/api/v1/requests/{id}"), "DELETE request");
         await Denied(await b.PostAsJsonAsync($"/api/v1/requests/{id}/reject", new { reason = "Not needed" }), "reject request");
-        await NoLeak(await b.GetAsync("/api/v1/requests"), "request list", id.ToString());
-        await NoLeak(await b.GetAsync("/api/v1/requests?triage=maybe"), "maybe list", id.ToString());
         await NoLeak(await b.GetAsync($"/api/v1/requests?managerId={api.ManagerA}"), "request list naming another manager", id.ToString());
-        await NoLeak(await b.GetAsync("/api/v1/quotations"), "quotation list", id.ToString());
 
         var a = await ManagerA();
+        await ListIsolated(a, b, "/api/v1/requests", id.ToString());
+        await ListIsolated(a, b, "/api/v1/requests?triage=maybe", maybe.Id.ToString());
+        await ListIsolated(a, b, "/api/v1/team/coordinators", coordinator.Email);
         Assert.Equal(HttpStatusCode.OK, (await a.GetAsync($"/api/v1/requests/{id}")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await a.GetAsync($"/api/v1/requests/{id}/timeline")).StatusCode);
     }
@@ -150,10 +165,21 @@ public sealed class CrossTenantApiTests : IClassFixture<ApiHttpTests.Api>
         var coordinator = api.AddUser($"quotes-coordinator-{Next()}@example.com", UserRole.Coordinator, api.ManagerA);
         var request = InspectionRequest.Create($"{Marker} client {Next()}", "Cairo", null, [RequestItem.Create("Mobile crane", 1)], coordinator.Id, managerId: api.ManagerA);
         var quote = Quote.Create(request.Id, 1, 150_000, DateTimeOffset.UtcNow.AddDays(10), coordinator.Id, requestNumber: "TEST/1/2026 rev01");
+        // A man day whose work is done: its placeholder is in the queue, its draft in the list.
+        var inspector = api.AddUser($"quotes-inspector-{Next()}@example.com", UserRole.Inspector, api.ManagerA);
+        var client = Client.Create($"{Marker} client {Next()}", managerId: api.ManagerA);
+        var manDay = InspectionRequest.CreateManDay(client.Name, "Cairo", client.Id, api.ManagerA, coordinator.Id, inspector.Id, DateTimeOffset.UtcNow.AddDays(1));
+        foreach (var status in new[] { JobStatus.TaskAccepted, JobStatus.InProgress, JobStatus.CertificateSubmitted }) manDay.TransitionTo(status, inspector.Id);
+        var placeholder = Quote.CreateAccepted(manDay.Id, coordinator.Id, "MD");
+        placeholder.StandBeside();
+        var unsent = Quote.Create(manDay.Id, 1, 0, DateTimeOffset.UtcNow.AddDays(10), coordinator.Id);
         api.SeedAs(db =>
         {
             db.Requests.Add(request);
             db.Quotes.Add(quote);
+            db.Clients.Add(client);
+            db.Requests.Add(manDay);
+            db.Quotes.AddRange(placeholder, unsent);
         });
         var b = await ManagerB();
         var path = $"/api/v1/requests/{request.Id}/quotes";
@@ -163,8 +189,13 @@ public sealed class CrossTenantApiTests : IClassFixture<ApiHttpTests.Api>
         await Denied(await b.GetAsync($"{path}/{quote.Id}/email"), "GET quote email");
         await Denied(await b.PostAsync($"{path}/{quote.Id}/accept", null), "accept quote");
         await Denied(await b.PostAsync($"{path}/{quote.Id}/send", null), "send quote");
-        await NoLeak(await b.GetAsync(path), "quote list of another tenant's request", quote.Id.ToString());
-        await NoLeak(await b.GetAsync("/api/v1/quotations"), "quotation list", quote.Id.ToString());
+        await Denied(await b.PostAsync($"{path}/{quote.Id}/not-needed", null), "close quote as not needed");
+        await Denied(await b.GetAsync(path), "quotes of another tenant's request", quote.Id.ToString());
+        var a = await ManagerA();
+        await ListIsolated(a, b, "/api/v1/quotations", quote.Id.ToString());
+        await ListIsolated(a, b, "/api/v1/quotations?stage=draft", quote.Id.ToString());
+        await ListIsolated(a, b, "/api/v1/quotations?workDoneNotSent=true", unsent.Id.ToString());
+        await ListIsolated(a, b, "/api/v1/quotation-queue", placeholder.Id.ToString());
     }
 
     [Fact]
@@ -185,9 +216,9 @@ public sealed class CrossTenantApiTests : IClassFixture<ApiHttpTests.Api>
 
         await Denied(await b.GetAsync($"{path}/{file.Id}/pdf"), "GET certificate pdf", number);
         await Denied(await b.GetAsync($"{path}/{file.Id}/qr.png"), "GET certificate qr");
-        await NoLeak(await b.GetAsync(path), "certificate list of another tenant's client", number);
-
         var a = await ManagerA();
+        Assert.Contains(number, await a.GetStringAsync(path));
+        await Denied(await b.GetAsync(path), "certificate list of another tenant's client", number);
         Assert.Equal(HttpStatusCode.OK, (await a.GetAsync($"{path}/{file.Id}/pdf")).StatusCode);
     }
 
@@ -265,7 +296,8 @@ public sealed class CrossTenantApiTests : IClassFixture<ApiHttpTests.Api>
         await Denied(await b.PutAsJsonAsync($"{path}/email", new { email = "stolen@example.com" }), "PUT member email");
         await Denied(await b.DeleteAsync(path), "DELETE team member");
         await Denied(await b.GetAsync($"{path}/email-config"), "GET member mailbox settings");
-        await NoLeak(await b.GetAsync("/api/v1/manager/team"), "team list", email);
+        // The accounts are the company admin's: each asks for their own team.
+        await ListIsolated(await SignedInAs("company-admin-a@example.com"), await SignedInAs("company-admin-b@example.com"), "/api/v1/manager/team", email);
 
         // Nothing of the member changed: the same email and password still sign in, and the account is still active.
         var login = await api.CreateClient().PostAsJsonAsync("/api/v1/auth/login", new { email, password = ApiHttpTests.Password });
