@@ -31,6 +31,7 @@ public sealed record SendQuoteEmailRequest
 /// <param name="EmailEnabled">False while emailing is switched off: sending then only changes the quotation.</param>
 /// <param name="PdfUrl">The attached quotation, to open before sending.</param>
 /// <param name="CanSend">Whether the Send button works; <c>blockers</c> says why not.</param>
+/// <param name="Warnings">What may have been forgotten, such as an empty scope of work. They do not stop the Send button.</param>
 /// <param name="BodyHtml">The email as the client sees it: the text, the signature with the logo, and the email being answered. Show it in a web view; edit only <c>body</c>.</param>
 public sealed record QuoteEmailPreviewResponse(
     string Action,
@@ -48,4 +49,5 @@ public sealed record QuoteEmailPreviewResponse(
     bool CanSend,
     IReadOnlyList<string> Blockers,
     string? BodyHtml = null,
-    IReadOnlyList<string>? ExtraAttachmentNames = null);
+    IReadOnlyList<string>? ExtraAttachmentNames = null,
+    IReadOnlyList<string>? Warnings = null);

@@ -5,9 +5,16 @@ namespace Inspecta.Application.Contracts.Quotations;
 /// <summary>Saves the draft of an open, unsent quotation.</summary>
 public sealed record UpdateQuoteRequest
 {
-    /// <summary>One entry for every item of the request, each exactly once. A price may stay empty in a draft.</summary>
-    [Required]
-    public required IReadOnlyList<UpdateQuoteItem> Items { get; init; }
+    /// <summary>
+    /// The pricing table as the coordinator wrote it. Once a quotation was saved with it, it is always saved with it. Send this or <c>items</c>.
+    /// </summary>
+    public PricingTableRequest? Table { get; init; }
+
+    /// <summary>
+    /// The earlier way to save the prices, for a quotation without a written table: one entry for every item of the request, each exactly once. A price
+    /// may stay empty in a draft. Ignored when <c>table</c> is sent; refused with <c>409 pricing_table_used</c> once the quotation has a table.
+    /// </summary>
+    public IReadOnlyList<UpdateQuoteItem>? Items { get; init; }
 
     /// <summary>
     /// Price of one day of the man day line, in piastres. Only used when the request asks for a man day (<c>manDayDays</c>); it may stay

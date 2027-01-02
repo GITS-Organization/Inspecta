@@ -36,7 +36,7 @@ public sealed class QuoteService(
         var replies = await RepliesAsync(requestId, canManage, cancellationToken);
         var quotes = new List<QuoteResponse>();
         foreach (var quote in await quoteRepository.ListForRequestAsync(requestId, cancellationToken))
-            quotes.Add(Map(quote, canManage, emails, await ClientDetailsAsync(quote, request, cancellationToken), quote.IsCurrent ? replies : null));
+            quotes.Add(Map(quote, canManage, emails, await ClientDetailsAsync(quote, request, cancellationToken), request, quote.IsCurrent ? replies : null));
         return quotes;
     }
 
@@ -191,7 +191,7 @@ public sealed class QuoteService(
             quote.ClientName ?? request.ClientName,
             request.Location,
             showPrices ? quote.AmountPiastres : null,
-            items.Where(item => !item.IsManDay).Sum(item => item.Quantity),
+            items.Where(item => item.IsMachine).Sum(item => item.Quantity),
             showPrices ? quote.GetUnpricedItems().Count : 0,
             quote.ValidUntil,
             quote.IsExpired,
@@ -208,7 +208,8 @@ public sealed class QuoteService(
             request.HasUnreadClientReply,
             request.Kind,
             request.ReviewerId,
-            reviewerName);
+            reviewerName,
+            showPrices ? quote.Currency : null);
     }
 
     public async Task<QuoteResponse> GetAsync(
@@ -378,13 +379,7 @@ public sealed class QuoteService(
         var version = existingQuotes.Select(quote => quote.Version).DefaultIfEmpty(0).Max() + 1;
         var validForDays = requestedValidForDays ?? previous?.ValidForDays ?? Quote.DefaultValidForDays;
         var clientName = string.IsNullOrWhiteSpace(request.ClientName) ? null : request.ClientName;
-        var previousPrices = previous?.GetItems()
-            .Where(item => item.RequestItemId is not null)
-            .ToDictionary(item => item.RequestItemId!.Value, item => item.UnitPricePiastres);
-        var items = QuoteLines(
-            request,
-            item => previousPrices is not null && previousPrices.TryGetValue(item.Id, out var price) ? price : null,
-            previous?.GetItems().FirstOrDefault(line => line.IsManDay)?.UnitPricePiastres);
+        var items = previous is null ? QuoteLines(request, _ => null, null) : LinesOf(previous, request);
         var sourceEmail = previous is null ? await requestRepository.GetEmailAsync(request.Id, cancellationToken) : null;
         var contactName = previous?.ContactName ?? sourceEmail?.FromName;
         var quote = Quote.Create(
@@ -412,22 +407,30 @@ public sealed class QuoteService(
         {
             quote.SetVat(previous.VatPercent);
             quote.CopyCoverFrom(previous);
+            quote.SetCurrency(previous.Currency);
+            if (previous.GetPricingHeadings() is { } headings) quote.SetPricingHeadings(headings);
         }
 
         return quote;
     }
 
-    // The draft follows the request items; items that were already priced keep their price.
-    private static void RefreshDraftItems(Quote draft, InspectionRequest request)
+    private static void RefreshDraftItems(Quote draft, InspectionRequest request) => draft.SetDraftDetails(
+        LinesOf(draft, request),
+        draft.Message,
+        Summarize(request),
+        string.IsNullOrWhiteSpace(request.ClientName) ? null : request.ClientName);
+
+    // The lines a quotation goes on with: a written table is taken as it is; otherwise they follow the request's items, and the ones already priced
+    // keep their price.
+    private static IReadOnlyList<QuoteItem> LinesOf(Quote quote, InspectionRequest request)
     {
-        var prices = draft.GetItems()
+        var lines = quote.GetItems();
+        if (quote.HasPricingTable) return lines;
+        var prices = lines
             .Where(item => item.RequestItemId is not null)
             .ToDictionary(item => item.RequestItemId!.Value, item => item.UnitPricePiastres);
-        draft.SetDraftDetails(
-            QuoteLines(request, item => prices.TryGetValue(item.Id, out var price) ? price : null, draft.GetItems().FirstOrDefault(line => line.IsManDay)?.UnitPricePiastres),
-            draft.Message,
-            Summarize(request),
-            string.IsNullOrWhiteSpace(request.ClientName) ? null : request.ClientName);
+        return QuoteLines(
+            request, item => prices.TryGetValue(item.Id, out var price) ? price : null, lines.FirstOrDefault(line => line.IsManDay)?.UnitPricePiastres);
     }
 
     public async Task<QuoteResponse> UpdateAsync(
@@ -448,9 +451,12 @@ public sealed class QuoteService(
         // Checked first, so a wrong discount changes nothing.
         if (update.DiscountPercent is { } discount) Quote.ValidateDiscount(discount);
         if (update.VatPercent is { } vat) Quote.ValidateVat(vat);
-        var prices = MatchPricesToRequestItems(request, update.Items);
+        if (update.Table is null && quote.HasPricingTable)
+            throw new AuthException(
+                "pricing_table_used", "This quotation has a written pricing table. Reload the page to edit it: this older screen would erase it.", 409);
+        var table = update.Table is null ? null : PricingTableMapper.Read(update.Table, quote, request);
+        var items = table?.Items ?? PricedLines(request, update);
         var shown = await ClientDetailsAsync(quote, request, cancellationToken);
-        var items = QuoteLines(request, item => prices[item.Id], update.ManDayPricePiastres);
         // An empty box (the number not typed yet) keeps what is there; it never clears a number. Taken first: a number a colleague has changes nothing.
         var typedNumber = string.IsNullOrWhiteSpace(update.ProposalNumber) ? null : update.ProposalNumber;
         var staged = typedNumber is null || numbers is null
@@ -465,6 +471,12 @@ public sealed class QuoteService(
             update.ScopeOfWork,
             update.ValidForDays,
             update.ContactName);
+        if (table is not null)
+        {
+            quote.SetPricingHeadings(table.Headings);
+            quote.SetCurrency(table.Currency);
+        }
+
         if (update.DiscountPercent is { } percent)
             quote.SetDiscount(percent);
         if (update.VatPercent is { } vatPercent)
@@ -632,7 +644,8 @@ public sealed class QuoteService(
             blockers.Count == 0,
             blockers,
             plan.BodyHtml,
-            plan.ExtraAttachmentNames);
+            plan.ExtraAttachmentNames,
+            PricingTableMapper.Warnings(quote, request));
     }
 
     private static QuoteEmailDraft? ToDraft(SendQuoteEmailRequest? email) =>
@@ -643,9 +656,7 @@ public sealed class QuoteService(
     private static void AddUnpriced(Quote quote, List<string> blockers)
     {
         if (!quote.HasProposalNumber) blockers.Add(MissingNumber);
-        var unpriced = quote.GetUnpricedItems();
-        if (unpriced.Count > 0)
-            blockers.Add("Set a price for every item first: " + string.Join(", ", unpriced.Select(item => item.Description ?? item.Type)) + ".");
+        blockers.AddRange(PricingTableMapper.Problems(quote));
     }
 
     /// <summary>
@@ -778,11 +789,14 @@ public sealed class QuoteService(
     private static void EnsureAllItemsPriced(Quote quote)
     {
         if (!quote.HasProposalNumber) throw new ArgumentException(MissingNumber);
-        var unpriced = quote.GetUnpricedItems();
-        if (unpriced.Count > 0)
-            throw new ArgumentException(
-                "Set a price for every item first: " +
-                string.Join(", ", unpriced.Select(item => item.Description ?? item.Type)) + ".");
+        if (PricingTableMapper.Problems(quote) is { Count: > 0 } problems) throw new ArgumentException(string.Join(" ", problems));
+    }
+
+    // The earlier way to save: one price for each item of the request.
+    private static IReadOnlyList<QuoteItem> PricedLines(InspectionRequest request, UpdateQuoteRequest update)
+    {
+        var prices = MatchPricesToRequestItems(request, update.Items ?? throw new ArgumentException("Send the pricing table, or the price of every item."));
+        return QuoteLines(request, item => prices[item.Id], update.ManDayPricePiastres);
     }
 
     // Every request item must be priced exactly once, and nothing else may appear.
@@ -835,6 +849,7 @@ public sealed class QuoteService(
             canManage,
             await outboundEmailRepository.ListForRequestAsync(quote.RequestId, cancellationToken),
             await ClientDetailsAsync(quote, request, cancellationToken),
+            request,
             quote.IsCurrent ? await RepliesAsync(quote.RequestId, canManage, cancellationToken) : null);
 
     private async Task<QuoteClientDetails?> ClientDetailsAsync(Quote quote, InspectionRequest request, CancellationToken cancellationToken) =>
@@ -868,7 +883,7 @@ public sealed class QuoteService(
     }
 
     private static QuoteResponse Map(
-        Quote quote, bool canManage, IReadOnlyList<OutboundEmailSummary> emails, QuoteClientDetails? clientDetails,
+        Quote quote, bool canManage, IReadOnlyList<OutboundEmailSummary> emails, QuoteClientDetails? clientDetails, InspectionRequest request,
         IReadOnlyList<ClientReplyResponse>? replies = null)
     {
         var items = quote.GetItems();
@@ -897,7 +912,7 @@ public sealed class QuoteService(
             quote.GetScopeOfWork(),
             quote.GetNotes(),
             quote.GetUnpricedItems().Where(item => item.RequestItemId is not null).Select(item => item.RequestItemId!.Value).ToArray(),
-            items.Where(item => !item.IsManDay).Sum(item => item.Quantity),
+            items.Where(item => item.IsMachine).Sum(item => item.Quantity),
             canManage && quote.IsEditable,
             quote.IsExpired,
             quote.SentAt,
@@ -920,7 +935,11 @@ public sealed class QuoteService(
             quote.TotalWithVatPiastres,
             quote.Subject,
             quote.HeaderTitle,
-            QuotationPdfModelFactory.SuggestedSubject(items),
-            clientDetails);
+            QuotationPdfModelFactory.SuggestedSubject(quote),
+            clientDetails,
+            Table: PricingTableMapper.ToResponse(quote),
+            SuggestedScope: canManage ? PricingTableMapper.SuggestedScope(quote) : [],
+            MachinesToAdd: canManage ? PricingTableMapper.MachinesToAdd(quote, request) : [],
+            Currency: quote.Currency);
     }
 }

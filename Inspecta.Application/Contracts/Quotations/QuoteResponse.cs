@@ -14,6 +14,8 @@ namespace Inspecta.Application.Contracts.Quotations;
 /// <c>subject</c> and <c>headerTitle</c> are what the coordinator typed (empty until then); <c>suggestedSubject</c> is what the document prints as
 /// the subject while <c>subject</c> is empty. <c>clientDetails</c> is what the cover prints as the client's phone, email and address: what the
 /// coordinator typed for this quotation, else the client's own, and for a sent quotation what it was sent with.
+/// <c>table</c> is the pricing table to show and edit, <c>suggestedScope</c> what its Scope box starts with before the first save, and
+/// <c>machinesToAdd</c> the machines of the job that have no row. Every amount is in hundredths of <c>currency</c>.
 /// </remarks>
 public sealed record QuoteResponse(
     Guid Id,
@@ -52,7 +54,11 @@ public sealed record QuoteResponse(
     string? HeaderTitle = null,
     string? SuggestedSubject = null,
     QuoteClientDetails? ClientDetails = null,
-    string? ProposalNumberReplaced = null);
+    string? ProposalNumberReplaced = null,
+    PricingTableResponse? Table = null,
+    IReadOnlyList<string>? SuggestedScope = null,
+    IReadOnlyList<MachineToAdd>? MachinesToAdd = null,
+    string Currency = Domain.Entities.Currencies.Default);
 
 /// <summary>The client's details on the cover; an empty one prints a dash.</summary>
 public sealed record QuoteClientDetails(string? Phone, string? Email, string? Address);
