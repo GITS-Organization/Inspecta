@@ -30,13 +30,20 @@ public sealed record OwedByClient(Guid? ClientId, string ClientName, long OwedPi
 /// <summary><c>Month</c> is yyyy-MM.</summary>
 public sealed record MonthlyMoney(string Month, long InvoicedPiastres, long CollectedPiastres);
 
+/// <summary>
+/// The money in one currency other than EGP, in its hundredths. Every other figure of these answers is in EGP and two currencies are never added. What was
+/// invoiced and collected is of the days the answer covers (this year so far for a client); what is owed is as of today.
+/// </summary>
+public sealed record MoneyInCurrency(string Currency, long InvoicedPiastres, long CollectedPiastres, long OwedPiastres, long OlderThan60Piastres);
+
 public sealed record MoneyResponse(
     ExecutiveDays Period,
     ExecutiveDays Previous,
     MoneyKpis Kpis,
     IReadOnlyList<AgingBucket> Aging,
     IReadOnlyList<OwedByClient> WhoOwesMost,
-    IReadOnlyList<MonthlyMoney> Monthly);
+    IReadOnlyList<MonthlyMoney> Monthly,
+    IReadOnlyList<MoneyInCurrency>? OtherCurrencies = null);
 
 /// <summary>What every executive call is asked: the days, the company (already resolved for the caller) and an optional reviewer.</summary>
 public sealed record ExecutiveQuery(DateOnly? From, DateOnly? To, Guid? ManagerId, Guid? ReviewerId);
@@ -64,7 +71,8 @@ public sealed record ClientCounts(int Active, int WithContract, int Healthy, int
 
 public sealed record ClientRow(
     Guid Id, string Name, string? City, string? ReviewerName, bool Contract, int Since, int Machines, int OpenJobs,
-    long InvoicedYtdPiastres, long OwedPiastres, long OlderThan60Piastres, int OverdueMachines, int? NextDueInDays, ClientHealth Health);
+    long InvoicedYtdPiastres, long OwedPiastres, long OlderThan60Piastres, int OverdueMachines, int? NextDueInDays, ClientHealth Health,
+    IReadOnlyList<MoneyInCurrency>? OtherCurrencies = null);
 
 public sealed record ClientsResponse(ClientCounts Counts, int Total, int Page, int PageSize, IReadOnlyList<ClientRow> Items);
 
@@ -78,7 +86,8 @@ public sealed record ClientRevenue(long InvoicedYtdPiastres, long OwedPiastres, 
 public sealed record ClientDetailResponse(
     Guid Id, string Name, string? City, string? ReviewerName, bool Contract, int Since, int Machines, int OpenJobs,
     long InvoicedYtdPiastres, long OwedPiastres, long OlderThan60Piastres, int OverdueMachines, int? NextDueInDays, ClientHealth Health,
-    IReadOnlyList<ClientContactRow> Contacts, IReadOnlyList<ClientMachineRow> DueMachines, IReadOnlyList<Invoices.InvoiceSummary> Invoices, ClientRevenue Revenue);
+    IReadOnlyList<ClientContactRow> Contacts, IReadOnlyList<ClientMachineRow> DueMachines, IReadOnlyList<Invoices.InvoiceSummary> Invoices, ClientRevenue Revenue,
+    IReadOnlyList<MoneyInCurrency>? OtherCurrencies = null);
 
 public enum StageGroup { Inbox, Field, Review, Delivery }
 
@@ -126,14 +135,14 @@ public sealed record DecisionOwner(string Name, string Role);
 /// </summary>
 public sealed record Decision(
     DecisionKind Kind, DecisionSeverity Severity, string Title, string TitleCode, Guid? ClientId, string ClientName, DecisionOwner Owner,
-    int WaitingDays, long? AmountPiastres, ExecutiveScreen Screen, Guid? TargetId);
+    int WaitingDays, long? AmountPiastres, ExecutiveScreen Screen, Guid? TargetId, string Currency = "EGP");
 
 /// <summary>Certificates approved in the period and the share of them that are safe to operate (not the machine based figure of Renewals).</summary>
 public sealed record CertificatesIssued(int Count, int SafePercent);
 
 public sealed record TodayResponse(
     ExecutiveDays Period, ExecutiveDays Previous, TodayKpis Kpis, IReadOnlyList<Decision> Decisions, IReadOnlyList<MonthlyMoney> Monthly,
-    IReadOnlyList<PipelineGroup> Pipeline, CertificatesIssued CertificatesIssued);
+    IReadOnlyList<PipelineGroup> Pipeline, CertificatesIssued CertificatesIssued, IReadOnlyList<MoneyInCurrency>? OtherCurrencies = null);
 
 public enum ActivityKind { Quote, Job, Cert, Inv, Client }
 
@@ -142,15 +151,17 @@ public enum ActivityKind { Quote, Job, Cert, Inv, Client }
 /// row with <c>Count</c>. Nothing from an email is ever in it.
 /// </summary>
 public sealed record ActivityItem(
-    DateTimeOffset At, ActivityKind Kind, string Code, Guid? ClientId, string ClientName, string? RequestNumber, string? ActorName, long? AmountPiastres, int? Count);
+    DateTimeOffset At, ActivityKind Kind, string Code, Guid? ClientId, string ClientName, string? RequestNumber, string? ActorName, long? AmountPiastres, int? Count,
+    string Currency = "EGP");
 
 /// <summary><c>Kind</c> is inspection or quotationExpiry.</summary>
-public sealed record UpcomingItem(DateOnly On, string Kind, string ClientName, string? RequestNumber, string DetailCode, int? Count, string? InspectorName, long? AmountPiastres);
+public sealed record UpcomingItem(DateOnly On, string Kind, string ClientName, string? RequestNumber, string DetailCode, int? Count, string? InspectorName, long? AmountPiastres,
+    string Currency = "EGP");
 
 /// <summary><c>NextBefore</c> is passed as <c>before</c> to get the next page; <c>null</c> when there is no more.</summary>
 public sealed record ActivityResponse(IReadOnlyList<ActivityItem> Items, DateTimeOffset? NextBefore, IReadOnlyList<UpcomingItem> Upcoming);
 
-public sealed record ReadyToCloseItem(Guid InvoiceId, string Number, string ClientName, long TotalPiastres, int AgeDays);
+public sealed record ReadyToCloseItem(Guid InvoiceId, string Number, string ClientName, long TotalPiastres, int AgeDays, string Currency = "EGP");
 
 /// <summary>Invoices handed to finance and paid in full: nothing is left but to close them. <c>Items</c> are the oldest few.</summary>
 public sealed record ReadyToClose(int Count, long TotalPiastres, IReadOnlyList<ReadyToCloseItem> Items);
@@ -158,11 +169,13 @@ public sealed record ReadyToClose(int Count, long TotalPiastres, IReadOnlyList<R
 /// <summary>Invoices still with the coordinator (not handed to finance yet) and what they still owe.</summary>
 public sealed record NotHandedOver(int Count, long BalancePiastres);
 
-public sealed record OldUnpaidItem(Guid InvoiceId, string Number, string ClientName, long BalancePiastres, int AgeDays);
+public sealed record OldUnpaidItem(Guid InvoiceId, string Number, string ClientName, long BalancePiastres, int AgeDays, string Currency = "EGP");
 
 public sealed record LatestPayment(
-    DateTimeOffset At, DateOnly PaidOn, Guid InvoiceId, string InvoiceNumber, string ClientName, long AmountPiastres, string? Label, string? RecordedByName);
+    DateTimeOffset At, DateOnly PaidOn, Guid InvoiceId, string InvoiceNumber, string ClientName, long AmountPiastres, string? Label, string? RecordedByName,
+    string Currency = "EGP");
 
 /// <summary>The financial manager's Overview: the money figures of the Money screen plus what to do next and what was just received.</summary>
 public sealed record FinanceOverviewResponse(
-    MoneyResponse Money, ReadyToClose ReadyToClose, NotHandedOver NotHandedOver, IReadOnlyList<OldUnpaidItem> OldUnpaid, IReadOnlyList<LatestPayment> LatestPayments);
+    MoneyResponse Money, ReadyToClose ReadyToClose, NotHandedOver NotHandedOver, IReadOnlyList<OldUnpaidItem> OldUnpaid, IReadOnlyList<LatestPayment> LatestPayments,
+    IReadOnlyList<MoneyInCurrency>? OtherCurrencies = null);

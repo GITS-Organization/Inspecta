@@ -1,4 +1,5 @@
 using Inspecta.Application.Contracts.Executive;
+using Inspecta.Domain.Entities;
 using Inspecta.Domain.Enums;
 
 namespace Inspecta.Application.Executive;
@@ -21,13 +22,14 @@ public static class DecisionBuilder
 
         string NameOf(Guid? id, string fallback) => id is Guid value && names.TryGetValue(value, out var name) ? name : fallback;
 
-        // 1. money: invoices older than 60 days that still owe money, the biggest balances first
-        foreach (var invoice in MoneyFigures.StillOwed(invoices).Where(item => MoneyFigures.AgeDays(item, today) > 60).OrderByDescending(item => item.BalancePiastres).Take(3))
+        // 1. money: invoices older than 60 days that still owe money, the three biggest balances of each currency (two currencies cannot be compared)
+        foreach (var invoice in MoneyFigures.StillOwed(invoices).Where(item => MoneyFigures.AgeDays(item, today) > 60)
+                     .GroupBy(item => item.Currency).SelectMany(group => group.OrderByDescending(item => item.BalancePiastres).Take(3)))
         {
             var age = MoneyFigures.AgeDays(invoice, today);
             decisions.Add(new Decision(
                 DecisionKind.Money, DecisionSeverity.Red, $"Invoice {invoice.Number} unpaid for {age} days", "invoice_unpaid_old", invoice.ClientId, invoice.ClientName.Trim(),
-                new DecisionOwner("Finance", "financial_manager"), age, invoice.BalancePiastres, ExecutiveScreen.Money, invoice.Id));
+                new DecisionOwner("Finance", "financial_manager"), age, invoice.BalancePiastres, ExecutiveScreen.Money, invoice.Id, invoice.Currency));
         }
 
         // 2. renewals: clients with machines past their inspection date, the most machines first
@@ -49,7 +51,8 @@ public static class DecisionBuilder
             decisions.Add(new Decision(
                 DecisionKind.Quotation, DecisionSeverity.Violet, "Client countered the quotation", "quotation_countered", request.ClientId, request.ClientName.Trim(),
                 new DecisionOwner(NameOf(request.CoordinatorId, "Coordinator"), "coordinator"), WorkFigures.DaysInStatus(request, today),
-                quote?.ClientCounterPricePiastres ?? quote?.TotalWithVatPiastres, ExecutiveScreen.Work, request.Id));
+                quote?.ClientCounterPricePiastres ?? quote?.TotalWithVatPiastres, ExecutiveScreen.Work, request.Id,
+                quote?.Currency ?? Currencies.Default));
         }
 
         // 4. work: jobs stuck 30 days or more in the same status, the longest first
@@ -68,11 +71,13 @@ public static class DecisionBuilder
         var unanswered = quotes.Where(quote => !quote.IsPlaceholder && quote.Status == QuoteStatus.Open && quote.SentAt is not null && quote.SupersededAt is null
             && openRequestIds.Contains(quote.RequestId) && !countered.Contains(quote.RequestId)
             && today.DayNumber - Services.InvoiceCalendar.Of(quote.SentAt.Value).DayNumber >= 14).ToList();
+        // All of them are counted; the amount adds the ones in EGP, and is left out when there is none.
+        var inPounds = unanswered.Where(quote => quote.Currency == Currencies.Default).ToList();
         if (unanswered.Count > 0)
             decisions.Add(new Decision(
                 DecisionKind.Quotation, DecisionSeverity.Amber, $"{unanswered.Count} quotations unanswered for 14+ days", "quotations_unanswered", null, "Several clients",
                 new DecisionOwner("Coordinators", "coordinator"), unanswered.Max(quote => today.DayNumber - Services.InvoiceCalendar.Of(quote.SentAt!.Value).DayNumber),
-                unanswered.Sum(quote => quote.TotalWithVatPiastres), ExecutiveScreen.Work, null));
+                inPounds.Count == 0 ? null : inPounds.Sum(quote => quote.TotalWithVatPiastres), ExecutiveScreen.Work, null));
 
         // 6. work: certificates waiting for review for more than 3 days, one row per reviewer
         foreach (var group in open.Where(item => item.Status == JobStatus.CertificateSubmitted && WorkFigures.DaysInStatus(item, today) > 3).GroupBy(item => item.ReviewerId))

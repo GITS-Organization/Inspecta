@@ -28,7 +28,7 @@ public sealed class EfExecutiveDataSource(InspectaDbContext dbContext, CurrentTe
             .Select(quote => new
             {
                 quote.Id, quote.RequestId, quote.Version, quote.Status, quote.SentAt, quote.ClientRespondedAt, quote.SupersededAt, quote.ValidUntil,
-                quote.ItemsJson, quote.AmountPiastres, quote.VatPercent, quote.ClientCounterPricePiastres
+                quote.ItemsJson, quote.AmountPiastres, quote.VatPercent, quote.ClientCounterPricePiastres, quote.Currency
             }).ToListAsync(cancellationToken);
         var quoteRows = quotes.Select(quote =>
         {
@@ -37,7 +37,7 @@ public sealed class EfExecutiveDataSource(InspectaDbContext dbContext, CurrentTe
             var placeholder = quote.SentAt is not null && (quote.ItemsJson is "[]" or "" or null);
             return new ExecQuote(
                 quote.Id, quote.RequestId, quote.Version, quote.Status, quote.SentAt, quote.ClientRespondedAt, quote.SupersededAt, quote.ValidUntil,
-                placeholder, quote.AmountPiastres + vat, quote.ClientCounterPricePiastres);
+                placeholder, quote.AmountPiastres + vat, quote.ClientCounterPricePiastres, quote.Currency);
         }).ToList();
 
         var certificates = await dbContext.Certificates.AsNoTracking()
@@ -79,13 +79,13 @@ public sealed class EfExecutiveDataSource(InspectaDbContext dbContext, CurrentTe
             .Select(invoice => new
             {
                 invoice.Id, invoice.Number, invoice.ManagerId, invoice.RequestId, invoice.ClientId, invoice.ClientName, invoice.TotalPiastres,
-                invoice.CreatedAt, invoice.Stage, invoice.ClosedWithBalance, invoice.QuotationReference,
+                invoice.CreatedAt, invoice.Stage, invoice.ClosedWithBalance, invoice.QuotationReference, invoice.Currency,
                 Payments = invoice.Payments.Select(payment => new ExecPayment(payment.PaidOn, payment.AmountPiastres, payment.RecordedAt, payment.ReversesPaymentId, payment.RecordedBy, payment.Label)).ToList(),
                 Events = invoice.Events.Select(entry => new ExecInvoiceEvent(entry.Kind, entry.At, entry.ActorId)).ToList()
             }).AsSplitQuery().ToListAsync(cancellationToken);
         return rows.Select(row => new ExecInvoice(
             row.Id, row.Number, row.ManagerId, row.RequestId, row.ClientId, row.ClientName, row.TotalPiastres, row.CreatedAt, row.Stage,
-            row.ClosedWithBalance, row.Payments, row.Events, row.QuotationReference)).ToList();
+            row.ClosedWithBalance, row.Payments, row.Events, row.QuotationReference, row.Currency)).ToList();
     }
 
     private async Task<IReadOnlyList<ExecRequest>> LoadRequestsAsync(Guid? managerId, CancellationToken cancellationToken)

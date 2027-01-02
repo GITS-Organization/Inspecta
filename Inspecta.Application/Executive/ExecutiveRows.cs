@@ -22,7 +22,8 @@ public sealed record ExecInvoice(
     bool ClosedWithBalance,
     IReadOnlyList<ExecPayment> Payments,
     IReadOnlyList<ExecInvoiceEvent> Events,
-    string? QuotationReference = null)
+    string? QuotationReference = null,
+    string Currency = "EGP")
 {
     public long PaidPiastres => Payments.Sum(item => item.AmountPiastres);
     public long BalancePiastres => TotalPiastres - PaidPiastres;
@@ -62,7 +63,8 @@ public sealed record ExecQuote(
     DateTimeOffset ValidUntil,
     bool IsPlaceholder,
     long TotalWithVatPiastres,
-    long? ClientCounterPricePiastres);
+    long? ClientCounterPricePiastres,
+    string Currency = "EGP");
 
 public sealed record ExecCertificate(
     Guid RequestId,

@@ -44,12 +44,16 @@ public sealed class ExecutiveService(IExecutiveTargetsRepository targetsReposito
             FinanceFigures.ReadyToClose(scope.Invoices, scope.Today, 5),
             FinanceFigures.NotHandedOver(scope.Invoices),
             FinanceFigures.OldUnpaid(scope.Invoices, scope.Today, 3),
-            FinanceFigures.LatestPayments(scope.Invoices, scope.Data.People, 10));
+            FinanceFigures.LatestPayments(scope.Invoices, scope.Data.People, 10),
+            OtherCurrenciesOf(scope));
     }
 
     private static MoneyResponse MoneyOf(Scope scope) => new(
         scope.Days, scope.PreviousDays, MoneyKpisOf(scope), MoneyFigures.Aging(scope.Invoices, scope.Today),
-        MoneyFigures.WhoOwesMost(scope.Invoices, scope.Today, 6), MoneyFigures.Monthly(scope.Invoices, scope.Today));
+        MoneyFigures.WhoOwesMost(scope.Invoices, scope.Today, 6), MoneyFigures.Monthly(scope.Invoices, scope.Today), OtherCurrenciesOf(scope));
+
+    private static IReadOnlyList<MoneyInCurrency> OtherCurrenciesOf(Scope scope) =>
+        MoneyFigures.Others(scope.Invoices, scope.Period.From, scope.Period.To, scope.Today);
 
     public async Task<RenewalsResponse> RenewalsAsync(ExecutiveQuery query, string? filter, int page, int pageSize, CancellationToken cancellationToken = default)
     {
@@ -91,7 +95,7 @@ public sealed class ExecutiveService(IExecutiveTargetsRepository targetsReposito
             row.Id, row.Name, row.City, row.ReviewerName, row.Contract, row.Since, row.Machines, row.OpenJobs, row.InvoicedYtdPiastres, row.OwedPiastres,
             row.OlderThan60Piastres, row.OverdueMachines, row.NextDueInDays, row.Health,
             client.Contacts.Select(contact => new ClientContactRow(contact.Name, contact.Role, contact.Email, contact.Phone)).ToList(), machines, invoices,
-            new ClientRevenue(row.InvoicedYtdPiastres, row.OwedPiastres, row.OlderThan60Piastres));
+            new ClientRevenue(row.InvoicedYtdPiastres, row.OwedPiastres, row.OlderThan60Piastres), row.OtherCurrencies);
     }
 
     public async Task<TodayResponse> TodayAsync(ExecutiveQuery query, CancellationToken cancellationToken = default)
@@ -110,7 +114,8 @@ public sealed class ExecutiveService(IExecutiveTargetsRepository targetsReposito
             scope.Days, scope.PreviousDays, kpis,
             DecisionBuilder.Build(scope.Invoices, scope.Requests, scope.Quotes, scope.Data.Machines, scope.Data.Clients, scope.Data.People, scope.Today),
             MoneyFigures.Monthly(scope.Invoices, scope.Today), WorkFigures.Pipeline(scope.Requests),
-            new CertificatesIssued(WorkFigures.CertificatesIssued(scope.Certificates, period.From, period.To), WorkFigures.SafePercentOfIssued(scope.Certificates, period.From, period.To)));
+            new CertificatesIssued(WorkFigures.CertificatesIssued(scope.Certificates, period.From, period.To), WorkFigures.SafePercentOfIssued(scope.Certificates, period.From, period.To)),
+            OtherCurrenciesOf(scope));
     }
 
     public async Task<ActivityResponse> ActivityAsync(Guid? managerId, string? kind, DateTimeOffset? before, int limit, CancellationToken cancellationToken = default)

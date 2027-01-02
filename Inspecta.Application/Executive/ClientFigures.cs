@@ -7,7 +7,8 @@ namespace Inspecta.Application.Executive;
 
 /// <summary>
 /// The client list of the executive screens. Health: at risk = an unpaid balance on an invoice older than 60 days and at least one overdue machine;
-/// watch = either of those, or an unpaid invoice 31 to 60 days old; otherwise healthy.
+/// watch = either of those, or an unpaid invoice 31 to 60 days old; otherwise healthy. An unpaid invoice counts in
+/// any currency; the money columns are in EGP and the other currencies stand apart.
 /// </summary>
 public static class ClientFigures
 {
@@ -15,10 +16,12 @@ public static class ClientFigures
     {
         var machines = data.Machines.Where(machine => machine.ClientId == client.Id).ToList();
         var overdue = machines.Count(machine => RenewalsFigures.DaysUntilDue(machine, today) < 0);
-        var owing = MoneyFigures.StillOwed(invoices.Where(invoice => invoice.ClientId == client.Id)).ToList();
-        var old = owing.Where(invoice => MoneyFigures.AgeDays(invoice, today) > 60).Sum(invoice => invoice.BalancePiastres);
+        var own = invoices.Where(invoice => invoice.ClientId == client.Id).ToList();
+        var owing = MoneyFigures.StillOwed(own).ToList();
+        var old = owing.Any(invoice => MoneyFigures.AgeDays(invoice, today) > 60);
+        var owed = MoneyFigures.Outstanding(own, today);
         var warm = owing.Any(invoice => MoneyFigures.AgeDays(invoice, today) is > 30 and <= 60);
-        var health = old > 0 && overdue > 0 ? ClientHealth.AtRisk : old > 0 || overdue > 0 || warm ? ClientHealth.Watch : ClientHealth.Healthy;
+        var health = old && overdue > 0 ? ClientHealth.AtRisk : old || overdue > 0 || warm ? ClientHealth.Watch : ClientHealth.Healthy;
         var yearStart = new DateOnly(today.Year, 1, 1);
         var theirs = requests.Where(request => request.ClientId == client.Id).ToList();
         var reviewerId = theirs.OrderByDescending(request => request.ReceivedAt).Select(request => request.ReviewerId).FirstOrDefault(id => id is not null);
@@ -27,9 +30,9 @@ public static class ClientFigures
         return new ClientRow(
             client.Id, client.Name, client.Location, reviewer, client.HasContract, client.CreatedAt.Year, machines.Count,
             theirs.Count(RenewalsFigures.IsOpen),
-            invoices.Where(invoice => invoice.ClientId == client.Id && InvoiceCalendar.Of(invoice.CreatedAt) >= yearStart).Sum(invoice => invoice.TotalPiastres),
-            owing.Sum(invoice => invoice.BalancePiastres), old, overdue,
-            machines.Count == 0 ? null : machines.Min(machine => RenewalsFigures.DaysUntilDue(machine, today)), health);
+            MoneyFigures.Invoiced(own, yearStart, today), owed.TotalPiastres, owed.OlderThan60Piastres, overdue,
+            machines.Count == 0 ? null : machines.Min(machine => RenewalsFigures.DaysUntilDue(machine, today)), health,
+            MoneyFigures.Others(own, yearStart, today, today));
     }
 
     /// <summary>The rows of every active (not archived) client, biggest invoiced year to date first.</summary>
@@ -68,6 +71,7 @@ public static class ClientFigures
         var stage = invoice.Stage switch { InvoiceStage.Open => "open", InvoiceStage.WithFinance => "with_finance", _ => "closed" };
         return new InvoiceSummary(
             invoice.Id, invoice.Number, invoice.ClientName, invoice.ClientId, invoice.QuotationReference, invoice.RequestId, invoice.TotalPiastres, paid,
-            invoice.BalancePiastres, state, stage, invoice.CreatedAt, Last(InvoiceEventKind.Emailed), Last(InvoiceEventKind.HandedOver), Last(InvoiceEventKind.Closed));
+            invoice.BalancePiastres, state, stage, invoice.CreatedAt, Last(InvoiceEventKind.Emailed), Last(InvoiceEventKind.HandedOver), Last(InvoiceEventKind.Closed),
+            invoice.Currency);
     }
 }

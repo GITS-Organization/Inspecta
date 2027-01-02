@@ -115,7 +115,7 @@ public static class WorkFigures
     /// <summary>
     /// Quotations in the period. Sent = first versions sent (placeholders left out, revisions not counted again); accepted and rejected are by the day the
     /// client answered, only for quotations that were sent; countered = requests waiting after a counter offer; unanswered over 14 = open sent quotations 14 days
-    /// old or more that the client has not countered, with what the client would pay (VAT included).
+    /// old or more that the client has not countered, with what the client would pay (VAT included) on the ones in EGP.
     /// </summary>
     public static QuotationFigures Quotations(IEnumerable<ExecQuote> quotes, IEnumerable<ExecRequest> requests, IEnumerable<ExecClient> clients, DateOnly from, DateOnly to, DateOnly today)
     {
@@ -130,7 +130,7 @@ public static class WorkFigures
             && today.DayNumber - InvoiceCalendar.Of(quote.SentAt!.Value).DayNumber >= 14).ToList();
         return new QuotationFigures(
             sent, accepted + rejected == 0 ? 0 : (int)Math.Round(accepted * 100m / (accepted + rejected), MidpointRounding.AwayFromZero),
-            counteredRequests.Count, unanswered.Count, unanswered.Sum(quote => quote.TotalWithVatPiastres),
+            counteredRequests.Count, unanswered.Count, unanswered.Where(quote => quote.Currency == Domain.Entities.Currencies.Default).Sum(quote => quote.TotalWithVatPiastres),
             clients.Count(client => InRange(InvoiceCalendar.Of(client.CreatedAt), from, to)));
     }
 

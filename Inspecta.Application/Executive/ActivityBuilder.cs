@@ -60,11 +60,11 @@ public static class ActivityBuilder
                     _ => null
                 };
                 if (code is null) continue;
-                items.Add(new ActivityItem(entry.At, ActivityKind.Inv, code, invoice.ClientId, invoice.ClientName.Trim(), number, NameOf(entry.ActorId), code == "invoice_created" ? invoice.TotalPiastres : null, null));
+                items.Add(new ActivityItem(entry.At, ActivityKind.Inv, code, invoice.ClientId, invoice.ClientName.Trim(), number, NameOf(entry.ActorId), code == "invoice_created" ? invoice.TotalPiastres : null, null, invoice.Currency));
             }
 
             foreach (var payment in invoice.Payments.Where(item => item.AmountPiastres > 0))
-                items.Add(new ActivityItem(payment.RecordedAt, ActivityKind.Inv, "payment_recorded", invoice.ClientId, invoice.ClientName.Trim(), number, null, payment.AmountPiastres, null));
+                items.Add(new ActivityItem(payment.RecordedAt, ActivityKind.Inv, "payment_recorded", invoice.ClientId, invoice.ClientName.Trim(), number, null, payment.AmountPiastres, null, invoice.Currency));
         }
 
         foreach (var client in data.Clients)
@@ -102,7 +102,7 @@ public static class ActivityBuilder
             var day = InvoiceCalendar.Of(quote.ValidUntil);
             if (day < today || day > last) continue;
             var request = open[quote.RequestId];
-            items.Add(new UpcomingItem(day, "quotationExpiry", request.ClientName.Trim(), request.Number, "quotation_expires", null, null, quote.TotalWithVatPiastres));
+            items.Add(new UpcomingItem(day, "quotationExpiry", request.ClientName.Trim(), request.Number, "quotation_expires", null, null, quote.TotalWithVatPiastres, quote.Currency));
         }
 
         return items.OrderBy(item => item.On).ThenBy(item => item.Kind, StringComparer.Ordinal).ThenBy(item => item.ClientName, StringComparer.OrdinalIgnoreCase).ToList();

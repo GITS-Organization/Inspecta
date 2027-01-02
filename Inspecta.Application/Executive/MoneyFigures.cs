@@ -1,29 +1,42 @@
 using Inspecta.Application.Contracts.Executive;
 using Inspecta.Application.Services;
+using Inspecta.Domain.Entities;
 using Inspecta.Domain.Enums;
 
 namespace Inspecta.Application.Executive;
 
 /// <summary>
 /// The money numbers of the executive screens, each one as the spec defines it. Pure: rows in, figures out. Days are Cairo days; an invoice
-/// closed by hand is out of everything that is "still owed" and is shown only as its own figure.
+/// closed by hand is out of everything that is "still owed" and is shown only as its own figure. A sum adds one currency only, EGP unless another is
+/// asked for; the other currencies come from <see cref="Others"/>.
 /// </summary>
 public static class MoneyFigures
 {
     /// <summary>Invoices created in the period, by their total.</summary>
-    public static long Invoiced(IEnumerable<ExecInvoice> invoices, DateOnly from, DateOnly to) =>
-        invoices.Where(invoice => InRange(InvoiceCalendar.Of(invoice.CreatedAt), from, to)).Sum(invoice => invoice.TotalPiastres);
+    public static long Invoiced(IEnumerable<ExecInvoice> invoices, DateOnly from, DateOnly to, string currency = Currencies.Default) =>
+        In(invoices, currency).Where(invoice => InRange(InvoiceCalendar.Of(invoice.CreatedAt), from, to)).Sum(invoice => invoice.TotalPiastres);
 
     /// <summary>Payments and reversals dated in the period (a reversal is negative money on the day it was recorded).</summary>
-    public static long Collected(IEnumerable<ExecInvoice> invoices, DateOnly from, DateOnly to) =>
-        invoices.SelectMany(invoice => invoice.Payments).Where(payment => InRange(payment.PaidOn, from, to)).Sum(payment => payment.AmountPiastres);
+    public static long Collected(IEnumerable<ExecInvoice> invoices, DateOnly from, DateOnly to, string currency = Currencies.Default) =>
+        In(invoices, currency).SelectMany(invoice => invoice.Payments).Where(payment => InRange(payment.PaidOn, from, to)).Sum(payment => payment.AmountPiastres);
 
     public static int RatePercent(long collectedPiastres, long invoicedPiastres) =>
         invoicedPiastres <= 0 ? 0 : (int)Math.Round(collectedPiastres * 100m / invoicedPiastres, MidpointRounding.AwayFromZero);
 
-    public static OutstandingKpi Outstanding(IEnumerable<ExecInvoice> invoices, DateOnly today)
+    /// <summary>The same figures for each currency other than EGP that has any, one row a currency.</summary>
+    public static IReadOnlyList<MoneyInCurrency> Others(IReadOnlyCollection<ExecInvoice> invoices, DateOnly from, DateOnly to, DateOnly today) =>
+        invoices.Select(invoice => invoice.Currency).Where(currency => currency != Currencies.Default).Distinct().Order(StringComparer.Ordinal)
+            .Select(currency =>
+            {
+                var owed = Outstanding(invoices, today, currency);
+                return new MoneyInCurrency(currency, Invoiced(invoices, from, to, currency), Collected(invoices, from, to, currency), owed.TotalPiastres, owed.OlderThan60Piastres);
+            })
+            .Where(row => row.InvoicedPiastres != 0 || row.CollectedPiastres != 0 || row.OwedPiastres != 0)
+            .ToList();
+
+    public static OutstandingKpi Outstanding(IEnumerable<ExecInvoice> invoices, DateOnly today, string currency = Currencies.Default)
     {
-        var list = invoices.ToList();
+        var list = In(invoices, currency).ToList();
         var open = StillOwed(list).ToList();
         var old = open.Where(invoice => AgeDays(invoice, today) > 60).ToList();
         var closedByHand = list.Where(invoice => invoice.Stage == InvoiceStage.Closed && invoice.BalancePiastres > 0).Sum(invoice => invoice.BalancePiastres);
@@ -32,7 +45,7 @@ public static class MoneyFigures
 
     public static IReadOnlyList<AgingBucket> Aging(IEnumerable<ExecInvoice> invoices, DateOnly today)
     {
-        var open = StillOwed(invoices).ToList();
+        var open = StillOwed(In(invoices)).ToList();
         AgingBucket Bucket(string name, Func<int, bool> inside)
         {
             var inBucket = open.Where(invoice => inside(AgeDays(invoice, today))).ToList();
@@ -71,7 +84,7 @@ public static class MoneyFigures
 
     /// <summary>The clients with the biggest unpaid balances (by client id, else by the name on the invoice), with the part older than 60 days.</summary>
     public static IReadOnlyList<OwedByClient> WhoOwesMost(IEnumerable<ExecInvoice> invoices, DateOnly today, int take) =>
-        StillOwed(invoices)
+        StillOwed(In(invoices))
             .GroupBy(invoice => ClientKey(invoice))
             .Select(group => new OwedByClient(
                 group.First().ClientId, group.First().ClientName.Trim(),
@@ -87,9 +100,13 @@ public static class MoneyFigures
         var months = Enumerable.Range(0, 12).Select(index => first.AddMonths(index)).ToList();
         return months.Select(month => new MonthlyMoney(
             $"{month.Year:D4}-{month.Month:D2}",
-            invoices.Where(invoice => SameMonth(InvoiceCalendar.Of(invoice.CreatedAt), month)).Sum(invoice => invoice.TotalPiastres),
-            invoices.SelectMany(invoice => invoice.Payments).Where(payment => SameMonth(payment.PaidOn, month)).Sum(payment => payment.AmountPiastres))).ToList();
+            In(invoices).Where(invoice => SameMonth(InvoiceCalendar.Of(invoice.CreatedAt), month)).Sum(invoice => invoice.TotalPiastres),
+            In(invoices).SelectMany(invoice => invoice.Payments).Where(payment => SameMonth(payment.PaidOn, month)).Sum(payment => payment.AmountPiastres))).ToList();
     }
+
+    /// <summary>The invoices of one currency: what a sum may add.</summary>
+    internal static IEnumerable<ExecInvoice> In(IEnumerable<ExecInvoice> invoices, string currency = Currencies.Default) =>
+        invoices.Where(invoice => invoice.Currency == currency);
 
     /// <summary>The key a client is grouped by: its id, or the name on the invoice (case and spaces ignored) when there is none.</summary>
     internal static string ClientKey(ExecInvoice invoice) =>
